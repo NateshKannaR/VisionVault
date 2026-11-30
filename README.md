@@ -10,6 +10,8 @@ The public site includes an interactive redaction lab that runs the same prompt 
 
 ![VisionVault public site with its interactive redaction lab](docs/redaction-lab.png)
 
+[Watch a short demo of the redaction lab](docs/redaction-lab.mp4). The recording switches sample prompts and shows a synthetic email address being masked as it is typed.
+
 ## Quickstart
 
 ### Build and preview the public site

@@ -22,7 +22,7 @@ npm run build
 npm run preview
 ```
 
-Open [the local site](http://127.0.0.1:8080/), switch between samples in the redaction lab, and edit one to see the tokens and match count update. The build generates these release artifacts:
+Try the [deployed VisionVault demo](https://vision-vault-685z8tpzk-nateshkannars-projects.vercel.app/) or open [the local site](http://127.0.0.1:8080/), switch between samples in the redaction lab, and edit one to see the tokens and match count update. The build generates these release artifacts:
 
 | Path under `dist/site/` | Contents |
 | --- | --- |
@@ -145,6 +145,10 @@ The sample Docker Compose setup publishes only a loopback port and requires a pl
 | `npm audit --audit-level=high` | Node dependency advisories |
 
 The Chromium harness needs a browser that permits testing unpacked extensions. Point `VV_CHROME` at a recent Chrome for Testing binary if the default browser is managed. Hosted model quality, browser-store review, and release signing require their respective infrastructure.
+
+## Contributing
+
+See the [contribution guide](CONTRIBUTING.md) for local fixtures, pull request checks, and reporting guidance.
 
 ## Repository map
 

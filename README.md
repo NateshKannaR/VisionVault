@@ -22,7 +22,7 @@ npm run build
 npm run preview
 ```
 
-Try the [deployed VisionVault demo](https://vision-vault-685z8tpzk-nateshkannars-projects.vercel.app/) or open [the local site](http://127.0.0.1:8080/), switch between samples in the redaction lab, and edit one to see the tokens and match count update. The build generates these release artifacts:
+Try the [deployed VisionVault demo](https://isrovisionvault.vercel.app/) or open [the local site](http://127.0.0.1:8080/), switch between samples in the redaction lab, and edit one to see the tokens and match count update. The build generates these release artifacts:
 
 | Path under `dist/site/` | Contents |
 | --- | --- |

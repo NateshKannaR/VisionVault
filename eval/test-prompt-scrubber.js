@@ -168,4 +168,54 @@ test("Literal and previously assigned tokens are preserved", () => {
   assert.strictEqual(second.tokenMap["[EMAIL_1]"], "casey@example.test");
 });
 
+test("Indic numeral normalization detects Devanagari and Tamil Aadhaar digits", () => {
+  const devanagari = "आधार २३४५ ६७८९ ०१२३";
+  const tamil = "ஆதார் ௨௩௪௫ ௬௭௮௯ ௦௧௨௩";
+  const r1 = PromptScrubber.scrub(devanagari);
+  const r2 = PromptScrubber.scrub(tamil);
+  assert.ok(r1.cleanText.includes("[AADHAAR_NUMBER_1]"), `Expected Devanagari Aadhaar masked: ${r1.cleanText}`);
+  assert.ok(r2.cleanText.includes("[AADHAAR_NUMBER_1]"), `Expected Tamil Aadhaar masked: ${r2.cleanText}`);
+});
+
+test("Checksum provenance reports Verhoeff, Luhn, and Mod-97 accurately", () => {
+  assert.strictEqual(PromptScrubber.validateLuhn("4111111111111111"), true);
+  assert.strictEqual(PromptScrubber.validateLuhn("4111111111111112"), false);
+  assert.strictEqual(PromptScrubber.validateIbanMod97("GB29NWBK60161331926819"), true);
+  assert.strictEqual(PromptScrubber.validateIbanMod97("GB00NWBK60161331926819"), false);
+  const res = PromptScrubber.scrub("IBAN GB29NWBK60161331926819 card 4111 1111 1111 1111");
+  const ibanFinding = res.findings.find((f) => f.type === "iban");
+  const cardFinding = res.findings.find((f) => f.type === "card");
+  assert.strictEqual(ibanFinding.checksumValid, true);
+  assert.strictEqual(ibanFinding.detector, "pattern+mod97");
+  assert.strictEqual(cardFinding.checksumValid, true);
+  assert.strictEqual(cardFinding.detector, "pattern+luhn");
+  assert.strictEqual(typeof res.elapsedMs, "number");
+});
+
+test("Expanded secrets (OpenRouter, GitLab, npm) and custom rules + permanent mode", () => {
+  const orKey = ["sk", "or", "v1", "a".repeat(48)].join("-");
+  const glKey = ["glpat", "abcdef1234567890abcdef"].join("-");
+  const npmKey = ["npm", "1234567890abcdef1234567890abcdef1234"].join("_");
+  const text = `or=${orKey} gl=${glKey} npm=${npmKey} project=PROJECT-FALCON-99`;
+  const res = PromptScrubber.scrub(text, {}, {
+    customRules: ["PROJECT-FALCON-99"],
+    permanentMode: true,
+  });
+  assert.ok(!res.cleanText.includes(orKey));
+  assert.ok(!res.cleanText.includes(glKey));
+  assert.ok(!res.cleanText.includes(npmKey));
+  assert.ok(!res.cleanText.includes("PROJECT-FALCON-99"));
+  assert.strictEqual(Object.keys(res.tokenMap).length, 0, "Permanent mode must leave zero reversible mappings");
+  assert.ok(res.cleanText.includes("[REDACTED]"));
+});
+
+test("Overlapping secret/email patterns resolve cleanly without token corruption", () => {
+  const dbUri = "postgresql://alice@example.com:supersecretpass@db.internal:5432/app";
+  const res = PromptScrubber.scrub(`Connect via ${dbUri}`);
+  assert.strictEqual(res.findings.length, 1, "DB URI should subsume overlapping email");
+  assert.strictEqual(res.findings[0].type, "database_url");
+  assert.ok(res.cleanText.includes("[DB_CONNECTION_URI_1]"));
+  assert.ok(!res.cleanText.includes("supersecretpass"));
+});
+
 console.log(`\nAll ${passed} PromptScrubber tests passed.\n`);

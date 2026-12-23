@@ -2174,15 +2174,17 @@ function initInPageShield() {
     "chat.openai.com",
     "claude.ai",
     "gemini.google.com",
+    "deepseek.com",
     "perplexity.ai",
     "poe.com",
-    "huggingface.co"
+    "huggingface.co",
+    "copilot.microsoft.com"
   ];
 
   const currentHost = (window.location.hostname || "").toLowerCase();
   const isLlmHost = LLM_HOSTS.some(host => currentHost === host || currentHost.endsWith("." + host));
   if (!isLlmHost) {
-    // PrivacyScrubber, file interception, and RAM Redaction HUD only activate on LLM interfaces (ChatGPT, Claude, etc.)
+    // PrivacyScrubber, file interception, and local redaction HUD only activate on supported LLM interfaces.
     return;
   }
 
@@ -2191,21 +2193,41 @@ function initInPageShield() {
   let lastRedactedDoc = null;
   let globalSessionMap = {};
 
-  // ── High-Tech RAM Processing HUD Overlay ──
+  // ── Local Processing HUD Overlay (DOM-safe, no innerHTML interpolation) ──
   function showProcessingOverlay(fileName, fileType) {
     hideProcessingOverlay();
     const overlay = document.createElement("div");
     overlay.className = "vv-proc-overlay";
     overlay.id = "vv-proc-overlay";
-    overlay.innerHTML = `
-      <div class="vv-proc-card">
-        <div style="font-size:28px;margin-bottom:8px;">🛡️</div>
-        <div class="vv-proc-title">Zero-Trust RAM Redaction</div>
-        <div class="vv-proc-sub">${fileType}</div>
-        <div class="vv-proc-bar"><div class="vv-proc-bar-fill"></div></div>
-        <div class="vv-proc-note">Scanning locally. Review results before sharing.</div>
-      </div>
-    `;
+
+    const card = document.createElement("div");
+    card.className = "vv-proc-card";
+
+    const icon = document.createElement("div");
+    icon.style.fontSize = "28px";
+    icon.style.marginBottom = "8px";
+    icon.textContent = "🛡️";
+
+    const title = document.createElement("div");
+    title.className = "vv-proc-title";
+    title.textContent = "Local Memory Redaction";
+
+    const sub = document.createElement("div");
+    sub.className = "vv-proc-sub";
+    sub.textContent = String(fileType || "Document");
+
+    const bar = document.createElement("div");
+    bar.className = "vv-proc-bar";
+    const fill = document.createElement("div");
+    fill.className = "vv-proc-bar-fill";
+    bar.appendChild(fill);
+
+    const note = document.createElement("div");
+    note.className = "vv-proc-note";
+    note.textContent = "Scanning locally. Review results before sharing.";
+
+    card.append(icon, title, sub, bar, note);
+    overlay.appendChild(card);
     document.body.appendChild(overlay);
   }
 

@@ -1,44 +1,52 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#0b1220"/>
-      <stop offset="1" stop-color="#0f172a"/>
+    <linearGradient id="vvBg" x1="16" y1="8" x2="112" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f1b30"/>
+      <stop offset="55%" stop-color="#09111f"/>
+      <stop offset="100%" stop-color="#050911"/>
     </linearGradient>
-
-    <linearGradient id="panel" x1="18" y1="18" x2="110" y2="110" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#111827"/>
-      <stop offset="1" stop-color="#0b1020"/>
+    <linearGradient id="vvRim" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#818cf8" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0.58"/>
     </linearGradient>
-
-    <linearGradient id="accent" x1="28" y1="24" x2="100" y2="104" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#67e8f9"/>
-      <stop offset="0.45" stop-color="#38bdf8"/>
-      <stop offset="1" stop-color="#8b5cf6"/>
+    <linearGradient id="vvShield" x1="28" y1="18" x2="100" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#162844"/>
+      <stop offset="100%" stop-color="#0a1324"/>
     </linearGradient>
-
-    <radialGradient id="glow" cx="50" cy="35" r="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#67e8f9" stop-opacity="0.5"/>
-      <stop offset="0.5" stop-color="#38bdf8" stop-opacity="0.2"/>
-      <stop offset="1" stop-color="#0b1220" stop-opacity="0"/>
-    </radialGradient>
-
-    <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#0ea5e9" flood-opacity="0.2"/>
-    </filter>
+    <linearGradient id="vvVLeft" x1="36" y1="40" x2="64" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#0ea5e9"/>
+    </linearGradient>
+    <linearGradient id="vvVRight" x1="92" y1="40" x2="64" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+    <linearGradient id="vvShieldEdge" x1="28" y1="20" x2="100" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#67e8f9" stop-opacity="0.9"/>
+      <stop offset="50%" stop-color="#818cf8" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0.85"/>
+    </linearGradient>
   </defs>
 
-  <rect x="2" y="2" width="124" height="124" rx="30" fill="url(#bg)"/>
-  <rect x="2" y="2" width="124" height="124" rx="30" fill="url(#glow)"/>
+  <!-- Squircle container -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#vvBg)" stroke="url(#vvRim)" stroke-width="2.5"/>
 
-  <g filter="url(#softShadow)">
-    <rect x="20" y="18" width="88" height="92" rx="22" fill="url(#panel)" stroke="url(#accent)" stroke-width="2"/>
-  </g>
+  <!-- Inner hairline top sheen -->
+  <path d="M32 6.5 H96" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.5" stroke-linecap="round"/>
 
-  <path d="M35 64c10-18 20-28 29-28s19 10 29 28c-10 18-20 28-29 28s-19-10-29-28Z" fill="none" stroke="url(#accent)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="64" cy="64" r="16" fill="none" stroke="#d1f4ff" stroke-width="2.2" opacity="0.94"/>
-  <circle cx="64" cy="64" r="6.5" fill="#dffcff"/>
-  <circle cx="64" cy="64" r="2.8" fill="#0ea5e9"/>
+  <!-- Crisp faceted shield -->
+  <path d="M64 20 L100 34 V62 C100 84.5 84.8 100.8 64 109 C43.2 100.8 28 84.5 28 62 V34 Z"
+        fill="url(#vvShield)" stroke="url(#vvShieldEdge)" stroke-width="3" stroke-linejoin="round"/>
 
-  <path d="M45 45 59 84 64 96 69 84 83 45" fill="none" stroke="#f8fdff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M45 45 59 84 64 96 69 84 83 45" fill="none" stroke="url(#accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>
+  <!-- Subtle dark inner facet (left vs right depth) -->
+  <path d="M64 23 L97 36 V62 C97 82.5 83 97.6 64 105.4 Z" fill="#22d3ee" fill-opacity="0.06"/>
+
+  <!-- Iconic geometric V-prism (left arm cyan, right arm emerald-cyan) -->
+  <path d="M44 44 H55.5 L64 70.5 L64 90 L44 44 Z" fill="url(#vvVLeft)"/>
+  <path d="M84 44 H72.5 L64 70.5 L64 90 L84 44 Z" fill="url(#vvVRight)"/>
+
+  <!-- Optical lock core diamond -->
+  <polygon points="64,39 70,45 64,51 58,45" fill="#f8fafc"/>
+  <circle cx="64" cy="45" r="2.2" fill="#09111f"/>
 </svg>

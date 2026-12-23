@@ -2027,3 +2027,319 @@ textarea#task { min-height: 82px; background: var(--bg); }
 .ops-grid strong{display:block;margin-top:6px;font-size:.94rem;line-height:1.4}
 .ops-access{margin-bottom:12px}
 .ops-access summary{cursor:pointer}
+
+/* ── VisionVault Premium Obsidian Polish (v1.2+ Enterprise Theme) ───────── */
+:root {
+  color-scheme: dark;
+  --bg: #070c16;
+  --bg-gradient:
+    radial-gradient(ellipse 90% 42% at 50% 0%, rgba(34, 211, 238, 0.08), transparent 72%),
+    radial-gradient(ellipse 70% 38% at 100% 100%, rgba(129, 140, 248, 0.06), transparent 70%),
+    #070c16;
+  --surface: #0d1626;
+  --surface-hover: #132138;
+  --surface-active: #172844;
+  --surface-2: #111d31;
+  --surface-solid: #0a1220;
+
+  --border: rgba(148, 163, 184, 0.14);
+  --border-light: rgba(148, 163, 184, 0.22);
+  --border-strong: rgba(148, 163, 184, 0.30);
+  --border-focus: rgba(34, 211, 238, 0.58);
+
+  --text: #f1f5f9;
+  --text-muted: #9eb0c7;
+  --text-faint: #6f849f;
+
+  --accent: #22d3ee;
+  --accent-glow: rgba(34, 211, 238, 0.22);
+  --accent-hover: #67e8f9;
+  --accent-soft: rgba(34, 211, 238, 0.11);
+
+  --brand-grad: linear-gradient(135deg, #22d3ee 0%, #818cf8 55%, #10b981 100%);
+  --primary-btn-grad: linear-gradient(135deg, #22d3ee 0%, #0ea5e9 100%);
+  --primary-btn-hover: linear-gradient(135deg, #67e8f9 0%, #22d3ee 100%);
+
+  --safe: #10b981;
+  --safe-soft: rgba(16, 185, 129, 0.12);
+  --safe-border: rgba(16, 185, 129, 0.34);
+
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.12);
+  --warn-border: rgba(245, 158, 11, 0.34);
+
+  --danger: #fb7185;
+  --danger-soft: rgba(251, 113, 133, 0.12);
+  --danger-border: rgba(251, 113, 133, 0.34);
+
+  --shadow-sm: 0 1px 2px rgba(2, 6, 14, 0.42);
+  --shadow-md: 0 6px 18px -4px rgba(2, 6, 14, 0.52);
+  --shadow-lg: 0 14px 36px -8px rgba(2, 6, 14, 0.72);
+}
+
+/* Slim dark scrollbars */
+* { scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.25) transparent; }
+*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 999px; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(34, 211, 238, 0.48); }
+
+body {
+  background: var(--bg-gradient);
+  color: var(--text);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+
+/* Crisp app header */
+.app-bar {
+  padding: 11px 14px;
+  background: rgba(7, 12, 22, 0.88);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(14px);
+}
+.brand-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  padding: 3px;
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  background: linear-gradient(145deg, #101d33, #070d19);
+  box-shadow: 0 2px 10px rgba(2, 6, 14, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.brand-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #f8fafc;
+}
+.brand-sub {
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: var(--text-faint);
+}
+.server-pill {
+  padding: 4px 10px;
+  background: rgba(13, 22, 38, 0.92);
+  border: 1px solid var(--border-light);
+  color: #cbd5e1;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.status-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--safe);
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.18);
+}
+.status-dot.error {
+  background: var(--danger);
+  box-shadow: 0 0 0 2px rgba(251, 113, 133, 0.2);
+}
+.tool-switch {
+  border-radius: 8px;
+  border: 1px solid var(--border-light);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  transition: border-color 0.16s, color 0.16s, background-color 0.16s;
+}
+.tool-switch:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Modern pill tab bar with active cyan indicator */
+.tabs {
+  gap: 3px;
+  padding: 6px 10px;
+  background: rgba(9, 15, 27, 0.92);
+  border-bottom: 1px solid var(--border);
+}
+.tab {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 7px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text-faint);
+  position: relative;
+  transition: color 0.16s, background-color 0.16s, border-color 0.16s;
+}
+.tab .ic { width: 14px; height: 14px; stroke-width: 1.85; }
+.tab:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
+.tab.active {
+  color: #f8fafc;
+  background: linear-gradient(180deg, rgba(34, 211, 238, 0.12), rgba(17, 29, 49, 0.95));
+  border-color: rgba(34, 211, 238, 0.36);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.tab.active .ic { color: var(--accent); }
+
+/* Headings & emblems */
+.panel-emblem {
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  background: linear-gradient(145deg, rgba(34, 211, 238, 0.14), rgba(129, 140, 248, 0.10));
+  color: var(--accent);
+}
+.workspace-intro h1, .panel h1 {
+  letter-spacing: -0.03em;
+  color: #f8fafc;
+}
+
+/* Cards & surfaces */
+.card, .vault-section, .ops-grid div, .ops-access, .region-review {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.ops-grid div, .ops-access {
+  background: var(--surface-solid);
+  border-radius: 10px;
+}
+.ops-grid strong {
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pipeline stepper */
+.pipe-step {
+  border-color: var(--border);
+  background: var(--surface);
+  transition: border-color 0.18s, background-color 0.18s, color 0.18s;
+}
+.pipe-step.active, .pipe-step.done {
+  border-color: rgba(34, 211, 238, 0.4);
+  background: var(--accent-soft);
+}
+.pipe-step.active .pipe-ico, .pipe-step.done .pipe-ico { color: var(--accent); }
+
+/* Crisp modern buttons */
+.btn {
+  border-radius: 8px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, transform 0.12s;
+}
+.btn:active:not(:disabled) { transform: scale(0.985); }
+.btn-primary {
+  background: var(--primary-btn-grad);
+  border: 1px solid rgba(103, 232, 249, 0.45);
+  color: #031521;
+  box-shadow: 0 2px 10px rgba(14, 165, 233, 0.25);
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--primary-btn-hover);
+  color: #02101a;
+}
+.btn-secondary, .btn-outline {
+  background: var(--surface-2);
+  border: 1px solid var(--border-light);
+  color: var(--text);
+}
+.btn-secondary:hover:not(:disabled), .btn-outline:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: #f8fafc;
+  background: var(--surface-hover);
+}
+.btn-ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.05);
+  color: #f8fafc;
+}
+
+/* Inputs, textareas & selects */
+.input, textarea, select {
+  background: var(--surface-solid);
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  color: var(--text);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.input:focus, textarea:focus, select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+/* Scan review card */
+.scan-review {
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  background: linear-gradient(155deg, rgba(16, 32, 54, 0.96), var(--surface) 180px);
+  box-shadow: var(--shadow-md);
+}
+.review-region {
+  background: var(--surface-solid);
+  border-color: var(--border);
+  transition: border-color 0.15s, background-color 0.15s;
+}
+.review-region:not(:disabled):hover, .review-region[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Drop zone */
+.drop-zone {
+  border-radius: 12px;
+  border: 1.5px dashed var(--border-strong);
+  background: var(--surface-solid);
+  transition: border-color 0.16s, background-color 0.16s;
+}
+.drop-zone:hover, .drop-zone.is-dragging {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Protection banner */
+.protect-banner {
+  border: 1px solid var(--safe-border);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(13, 22, 38, 0.95));
+  border-radius: 10px;
+}
+.protect-dot {
+  background: var(--safe);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+}
+
+/* Dialog polish */
+.preview-dialog, #vaultBackupDialog {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.tool-result {
+  background: var(--surface-solid);
+  border-color: var(--border);
+  transition: border-color 0.14s, background-color 0.14s;
+}
+.tool-result:hover, .tool-result:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Focus rings */
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Keep action buttons crisp on one line (prevents "Set\nPIN" wrapping) */
+.btn-sm, #panel-vault .btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Narrow side-panel guard (zero overflow at 325px) */
+@media (max-width: 360px) {
+  .app-bar { padding: 10px 10px; }
+  .brand-sub { display: none; }
+  .tabs { padding: 5px 6px; gap: 2px; }
+  .tab { padding: 5px 5px; font-size: 9.5px; }
+  main { padding: 12px 10px 18px; }
+}

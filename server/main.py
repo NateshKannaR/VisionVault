@@ -85,6 +85,9 @@ class StepAction(BaseModel):
     actions: Optional[List[Dict[str, Any]]] = None
 
 class StepResponse(BaseModel):
+    usage: Optional[Dict[str, int]] = None
+    attempts: List[str] = Field(default_factory=list)
+    source: Optional[str] = None
     reasoning: str
     action: StepAction
     actions: Optional[List[Dict[str, Any]]] = None
@@ -162,6 +165,7 @@ class Progress(BaseModel):
 
 
 class AgentStepRequest(BaseModel):
+    require_ai: bool = False
     redactedImage: Optional[str] = None
     image: Optional[str] = None
     marks: List[Mark] = Field(default_factory=list, max_length=2000)
@@ -722,7 +726,13 @@ Respond in STRICT JSON ONLY:
                 if parsed and isinstance(parsed, dict):
                     act = parsed.get("action", {})
                     reasoning = parsed.get("reasoning", f"Google Gemini ({model_name}) plan")
+                    if not isinstance(act, dict) or not act.get("type"):
+                        return None
+                    usage = {k: v for k, v in (data.get("usageMetadata") or {}).items() if type(v) is int and v >= 0
+                             and k in ("prompt_tokens", "completion_tokens", "total_tokens", "promptTokenCount",
+                                       "candidatesTokenCount", "totalTokenCount", "prompt_eval_count", "eval_count")}
                     return StepResponse(
+                        usage=usage or None,
                         reasoning=reasoning,
                         action=StepAction(
                             type=act.get("type", "done"),
@@ -799,7 +809,13 @@ def plan_with_openrouter(req: AgentStepRequest) -> Optional[StepResponse]:
             return None
         act = parsed.get("action", {})
         reasoning = parsed.get("reasoning", f"OpenRouter ({model}) plan")
+        if not isinstance(act, dict) or not act.get("type"):
+            return None
+        usage = {k: v for k, v in (data.get("usage") or {}).items() if type(v) is int and v >= 0
+                 and k in ("prompt_tokens", "completion_tokens", "total_tokens", "promptTokenCount",
+                           "candidatesTokenCount", "totalTokenCount", "prompt_eval_count", "eval_count")}
         return StepResponse(
+            usage=usage or None,
             reasoning=reasoning,
             action=StepAction(
                 type=act.get("type", "done"),
@@ -1200,7 +1216,13 @@ def plan_with_ollama(req: "AgentStepRequest") -> Optional[StepResponse]:
         if isinstance(act, str):
             act = {"type": act}
         reasoning = parsed.get("reasoning") or f"Local {model} plan"
+        if not isinstance(act, dict) or not act.get("type"):
+            return None
+        usage = {k: v for k, v in data.items() if type(v) is int and v >= 0
+                 and k in ("prompt_tokens", "completion_tokens", "total_tokens", "promptTokenCount",
+                           "candidatesTokenCount", "totalTokenCount", "prompt_eval_count", "eval_count")}
         return StepResponse(
+            usage=usage or None,
             reasoning=reasoning,
             action=StepAction(
                 type=act.get("type", "done"),
@@ -1213,7 +1235,7 @@ def plan_with_ollama(req: "AgentStepRequest") -> Optional[StepResponse]:
     return None
 
 # ── Rule-Based Mock Planner ──────────────────────────────────────────────────
-def mock_plan(marks: List[Mark], task: str, filled_ids: Optional[List[int]] = None,
+def rules_plan(marks: List[Mark], task: str, filled_ids: Optional[List[int]] = None,
               page_info: Optional[PageInfo] = None,
               progress: Optional[Progress] = None) -> StepResponse:
     task_lower = (task or "").lower()
@@ -1759,7 +1781,7 @@ def repair_plan(plan: StepResponse, req: AgentStepRequest, tier: str) -> StepRes
     # 5. An action that needs a target but has none cannot be executed.
     if kind in ("click", "type", "select", "press_key") and action.target is None:
         notes.append(f"no usable target for {kind}")
-        fallback = mock_plan(req.marks, req.task, req.filled_mark_ids, req.page_info, progress)
+        fallback = rules_plan(req.marks, req.task, req.filled_mark_ids, req.page_info, progress)
         fallback.reasoning = f"{fallback.reasoning} (repaired: {'; '.join(notes)})"
         return fallback
 
@@ -1800,6 +1822,7 @@ def health():
     return {
         "status": "ok",
         "backend": current_backend,
+        "scope": "configuration and local discovery only",
         "chain": [t for t in [
             "ollama" if local_model else None,
             "openrouter" if openrouter_key else None,
@@ -2009,21 +2032,34 @@ def plan_step(req: AgentStepRequest) -> StepResponse:
         ("openrouter", bool(openrouter_key), plan_with_openrouter),
         ("gemini", bool(gemini_key), plan_with_gemini),
     )
+    attempts = []
     for tier, configured, provider in providers:
         if not configured or not tier_available(tier):
             continue
         try:
+            attempts.append(tier)
             plan = provider(req)
             if plan:
-                plan = repair_plan(plan, req, tier)
+                original = plan.action.model_dump()
+                repaired = repair_plan(plan.model_copy(deep=True), req, tier)
+                changed = original != repaired.action.model_dump()
+                if changed and req.require_ai:
+                    continue
+                plan = repaired
+                plan.attempts = attempts
+                plan.source = "rules" if changed else tier
                 plan.tier = tier
                 return plan
         except Exception as error:
             trip_tier(tier, error)
 
-    plan = mock_plan(req.marks, req.task, req.filled_mark_ids, req.page_info, req.progress)
+    if req.require_ai:
+        raise HTTPException(503, detail={"code": "no_usable_ai_action", "attempts": attempts})
+    plan = rules_plan(req.marks, req.task, req.filled_mark_ids, req.page_info, req.progress)
     plan = repair_plan(plan, req, "mock")
-    plan.tier = "mock"
+    plan.source = "rules"
+    plan.attempts = attempts
+    plan.tier = "mock"  # Legacy clients use this wire value for the rules engine.
     return plan
 
 
@@ -2035,8 +2071,8 @@ def agent_step(req: AgentStepRequest):
 
 @app.post("/api/agent/step/stream")
 def agent_step_stream(req: AgentStepRequest):
+    plan = plan_step(req)
     def generate():
-        plan = plan_step(req)
         if plan.tier != "mock":
             partial = {"tier": plan.tier, "reasoning": plan.reasoning, "partial": True}
             yield f"data: {json.dumps(partial)}\n\n"

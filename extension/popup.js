@@ -216,12 +216,13 @@ async function checkServer(manual = false) {
     }).join(" → ");
     dot.className = "status-dot";
     badge.textContent = mode === "fast" ? "On-device" : labels[data.backend] || "Connected";
-    info.textContent = "Connected. Planning order " + chain + ".";
+    info.textContent = "Configured order " + chain + ". Inference unverified." +
+      (mode === "strict" ? " Rules fallback disabled." : "");
   } catch (error) {
     if (checkId !== healthCheckId) return;
     dot.className = "status-dot error";
-    badge.textContent = "On-device";
-    info.textContent = `Planner unavailable. ${error.message} The extension can use local rules.`;
+    badge.textContent = mode === "strict" ? "Unavailable" : "On-device";
+    info.textContent = `Planner unavailable. ${error.message} ${mode === "strict" ? "AI required." : "The extension can use local rules."}`;
   }
 }
 $("checkServer").addEventListener("click", () => checkServer(true));
@@ -1097,6 +1098,7 @@ const TIER_LABELS = {
   gemini: "Gemini",
   groq: "Groq",
   ollama: "Local model",
+  rules: "Built-in rules",
   mock: "Built-in rules",
   "on-device": "On-device",
   server: "",

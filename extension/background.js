@@ -209,9 +209,7 @@ async function getVault() {
   if (typeof VaultManager !== "undefined" && typeof VaultManager.getVault === "function") {
     return await VaultManager.getVault();
   }
-  const { vault } = await chrome.storage.local.get("vault");
-  const defaults = typeof DEFAULT_MISSION_VAULT !== "undefined" ? DEFAULT_MISSION_VAULT : {};
-  return Object.assign({}, defaults, vault || {});
+  throw new Error("Encrypted vault unavailable.");
 }
 async function getSettings() {
   const { settings } = await chrome.storage.local.get("settings");
@@ -582,6 +580,7 @@ async function callServer(payload, serverUrl, serverToken) {
       grounded_candidates: payload.grounded_candidates || [],
       step: payload.step || 1,
       page_info: payload.page_info || {},
+      require_ai: session?.settings?.plannerMode === "strict",
       screen_evaluation: payload.screen_evaluation || null
     };
 
@@ -652,9 +651,14 @@ async function callServer(payload, serverUrl, serverToken) {
     }
 
     // Normalize StepResponse { reasoning, action: { type, target, value, use_vault_field } }
+    if (bodyData.require_ai && (!["gemini", "openrouter", "ollama"].includes(raw?.tier) ||
+        raw.source !== raw.tier || !raw.action?.type)) throw new Error("AI action unavailable or unverified.");
     if (raw.action && typeof raw.action === "object") {
       if (auditContext) {
-        auditContext.tier = raw.tier || null;
+        auditContext.tier = raw.source || raw.tier || null;
+        auditContext.usage = raw.usage || null;
+        auditContext.attempts = raw.attempts || [];
+        auditContext.durationMs = Date.now() - sentAt;
         // A NAME, never a value. Recording it is what makes the vault indirection checkable
         // by the person it protects instead of only by whoever reads this file.
         auditContext.vaultField = raw.action.use_vault_field || null;
@@ -666,7 +670,7 @@ async function callServer(payload, serverUrl, serverToken) {
         use_vault_field: raw.action.use_vault_field,
         reasoning: raw.reasoning || raw.action.reasoning || "",
         // Which tier of the server's chain answered, so the panel can show a failover.
-        tier: raw.tier || null,
+        tier: raw.source || raw.tier || null,
       };
     }
     return raw;
@@ -695,7 +699,7 @@ async function callServer(payload, serverUrl, serverToken) {
  * search boxes ("iqoo neo 6 and show me") and then clicked any link containing a task word,
  * which made it wander a results page until it hit the step limit.
  */
-function localMockPlan(sess) {
+function localRulesPlan(sess) {
   return TaskPlanner.planNextAction({
     task: sess.task,
     parsed: sess.parsedTask,
@@ -1343,12 +1347,14 @@ async function phaseRun() {
 
       // The on-device plan is computed every step. It is both the offline fallback and the
       // yardstick the guard uses when the cloud planner stops early or repeats itself.
+      const strict = session.settings?.plannerMode === "strict";
+      if (strict && session.settings.airGapped) return finish({ error: "AI required but network disabled." });
       let deterministic = null;
-      try { deterministic = localMockPlan(session); } catch (e) { console.warn("[agent] local plan failed:", e); }
+      try { if (!strict) deterministic = localRulesPlan(session); } catch (e) { console.warn("[agent] local plan failed:", e); }
 
       // A search task with nothing to type into: reveal the site's search box first.
       // Skip this for booking tasks — they use city pickers, not a single search box.
-      if (!session.parsedTask?.wantsBook &&
+      if (!strict && !session.parsedTask?.wantsBook &&
           session.parsedTask?.query && !session.progress.queryLanded &&
           noSearchBoxVisible() && (session.progress.searchOpenAttempts || 0) < 2) {
         const opened = await tryOpenSearchAffordance();
@@ -1363,7 +1369,7 @@ async function phaseRun() {
       // ── Force navigation to the target site before asking the planner ──
       // The server sees a screenshot of whatever tab is open. If the task names a site
       // and we are not on it yet, navigate first — no model call needed.
-      if (session.parsedTask?.siteUrl && !session.progress.navigated) {
+      if (!strict && session.parsedTask?.siteUrl && !session.progress.navigated) {
         const currentUrl = session.pageInfo?.url || "";
         const isLocalPortal = /localhost|127\.0\.0\.1|hr-portal|isro-intranet|isro-panel|employee-portal|isrovisionvault/i.test(currentUrl);
         if (isLocalPortal && !session.progress.portalOriginUrl) {
@@ -1455,6 +1461,7 @@ async function phaseRun() {
             notifyPopup({ type: "step", step: session.stepCount, status: "Stopped by user." });
             return finish({ stopped: true });
           }
+          if (strict || e.privacyBlocked) return finish({ error: e.message });
           console.warn("[agent] server call failed, planning on-device instead:", e);
           resp = deterministic || { action: "done", reasoning: "No planner available." };
           plannerSource = "on-device";
@@ -1600,7 +1607,7 @@ async function phaseRun() {
           if (typeof VaultManager !== "undefined" && typeof VaultManager.saveVault === "function") {
             await VaultManager.saveVault(merged);
           } else {
-            await chrome.storage.local.set({ vault: merged });
+            throw new Error("Encrypted vault unavailable.");
           }
           session.progress.vaultStored = true;
           session.actionLog.push({ action: "store_vault", count: Object.keys(result.fields).length, serverMs, ok: true });
@@ -2661,7 +2668,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         if (typeof VaultManager !== "undefined" && typeof VaultManager.saveVault === "function") {
           await VaultManager.saveVault(merged);
         } else {
-          await chrome.storage.local.set({ vault: merged });
+          throw new Error("Encrypted vault unavailable.");
         }
         sendResponse({ ok: true, stored: result.fields, count: Object.keys(result.fields).length });
       } catch (e) {

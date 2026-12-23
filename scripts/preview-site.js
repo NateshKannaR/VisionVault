@@ -37,12 +37,27 @@ const server = http.createServer((request, response) => {
   const file = isDirectory ? path.join(requested, "index.html") : requested;
   const stats = fs.statSync(file, { throwIfNoEntry: false });
   if (!stats?.isFile()) return respond(404);
-  const stream = fs.createReadStream(file);
+  // Match the deployed server's single byte range support for media seeks.
+  const range = request.headers.range?.match(/^bytes=(\d*)-(\d*)$/);
+  let start = 0;
+  let end = stats.size - 1;
+  if (range) {
+    start = range[1] ? Number(range[1]) : Math.max(0, stats.size - Number(range[2]));
+    if (range[1] && range[2]) end = Math.min(end, Number(range[2]));
+    if (start > end || !Number.isSafeInteger(start)) {
+      response.writeHead(416, {"Content-Range": `bytes */${stats.size}`}).end();
+      return;
+    }
+  }
+  const stream = fs.createReadStream(file, range ? {start, end} : {});
+  response.on("close", () => stream.destroy());
   stream.once("error", () => respond(404));
   stream.once("open", () => {
-    response.writeHead(200, {
+    response.writeHead(range ? 206 : 200, {
+      "Accept-Ranges": "bytes",
+      ...(range ? {"Content-Range": `bytes ${start}-${end}/${stats.size}`} : {}),
       "Content-Type": mimeTypes[path.extname(file).toLowerCase()] || "text/plain; charset=utf-8",
-      "Content-Length": stats.size,
+      "Content-Length": end - start + 1,
       "X-Content-Type-Options": "nosniff",
     });
     if (request.method === "HEAD") {

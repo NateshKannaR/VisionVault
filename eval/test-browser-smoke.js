@@ -90,6 +90,12 @@ async function main() {
     const video = await fetch(base + "/images/ProtoType%20VisionVault.mp4", { method: "HEAD" });
     assert.equal(video.status, 200);
     assert.equal(video.headers.get("content-type"), "video/mp4");
+    const clip = await fetch(base + "/images/ProtoType%20VisionVault.mp4", {headers: {Range:"bytes=100-199"}});
+    assert.equal(clip.status, 206);
+    assert.equal((await clip.arrayBuffer()).byteLength, 100);
+    assert.equal(clip.headers.get("content-range"), "bytes 100-199/" + video.headers.get("content-length"));
+    const invalid = await fetch(base + "/images/ProtoType%20VisionVault.mp4", {headers: {Range:"bytes=200-100"}});
+    assert.equal(invalid.status, 416);
     await page.waitForFunction(() => document.getElementById("demoVideoPlayer").readyState >= 1);
     await page.focus('[data-seek="12"]');
     await page.keyboard.press("Enter");

@@ -27,11 +27,11 @@ PASS means the specified check succeeded. PARTIAL means a capability or its cove
 | Mission extraction | PARTIAL | Explicit table keys from the expected HTTPS source only. Unit fixtures test input and missing evidence. Unstructured prose and changed pages can be unavailable. No live government workflow tested. |
 | Demo portal | PARTIAL | Local session, roles, messaging, form operations and sign-out passed. Vercel is static with local storage. No production identity, multi-user database or complete CRUD service. |
 | Permissions | PARTIAL | Restricting hosts to HTTP and HTTPS broke screenshot capture from the panel. Restored all-URL access. Debugger permission remains for browser input. Optional-host design needs a different capture workflow. |
-| Responsive and accessible UI | PARTIAL | Keyboard, focus, mobile width, tabs and selected buttons exercised in Chromium. No full screen-reader audit or exhaustive button and input matrix. |
+| Responsive and accessible UI | PARTIAL | Keyboard, focus and tabs exercised in Chromium. Checked 19 portal navigation targets and five local form previews. Four pages fit at widths of 320, 375, 768 and 1440 pixels. Recomputed all three text evidence checksums. No full screen-reader audit or exhaustive button and input matrix. |
 | Firefox | NOT TESTED | Package built and checked. Runtime, signing, offscreen compatibility and permission prompts remain unverified. |
 | Supply chain | PASS | npm audit reported zero known vulnerabilities. pip-audit reported no known vulnerabilities after removing the optional Pillow converter. This scope excludes bundled models and vendored JS. |
 | Packages | PASS | Two builds produced identical SHA256SUMS. eval/check-release.py checks ZIP integrity, version and bundled background script. |
-| Vercel preview | PASS | Deployment for 7921ca6 matched 11 expected pages, assets and packages. Exact HTML comparison excludes the appended Vercel feedback script. Recheck the newest revision with the deployment job. |
+| Vercel preview | PASS | Deployment for 3a8c1f6 matched 12 expected pages, assets and packages plus nine redirect checks. Exact HTML comparison excludes the appended Vercel feedback script. Recheck the newest revision with the deployment job. |
 | Production parity | NOT TESTED | Production is on the previous release. No main merge or production promotion authorized. |
 | Complete manual review and secret clearance | PARTIAL | Targeted source review and automated hygiene checks. No exhaustive audit of every third-party file, historical commit, dependency, fixture or possible secret. |
 | Benchmarks | PARTIAL | Missing values render as n/a. The archived report is historical. No fresh benchmark corpus run or independent evaluation. |
@@ -64,6 +64,7 @@ Line references point to the indicated baseline or changed source. The generated
 | package.json 3, .github/workflows/ci.yml 13 | Medium | Version drift and missing deployment checks | Align 1.2.0 manifests and package metadata. Gate artifact upload on planner, browser, dependency and deployment checks. Repository branch protection is separate. |
 | isro-panel/vercel.json 3, scripts/build-site.js 104 | High | Preview aliases returned 404 because the active Vercel root lacked routing and demo-page.html | Added redirects, deployed headers, copied demo page and extended deployment checks. |
 | demo-page.html 442 and isro-intranet-demo.html 349 before final cleanup | High | Static safety indicators and form toasts implied measured safety or saved records | Replaced with counts of populated fields and explicit local preview wording. Intranet messages use textContent. |
+| scripts/preview-site.js 40 | Medium | Local walkthrough seeking could time out because the server ignored byte ranges | Added single-range support and 206 and 416 tests. All four chapter controls reached their targets locally. |
 
 ## Reproduction
 

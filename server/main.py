@@ -174,8 +174,12 @@ class AgentStepRequest(BaseModel):
 
     @model_validator(mode="after")
     def enforce_image_budget(self):
-        if self.privacy_budget and self.privacy_budget.get("level") == 0 and (self.image or self.redactedImage):
-            raise ValueError("The zero-pixel privacy budget does not accept an image")
+        if self.privacy_budget is not None:
+            level = self.privacy_budget.get("level")
+            if type(level) is not int or level not in range(4):
+                raise ValueError("Invalid privacy level")
+            if level < 3 and (self.image or self.redactedImage):
+                raise ValueError("Images require privacy level 3")
         if not self.task.strip():
             raise ValueError("Task is required")
         return self

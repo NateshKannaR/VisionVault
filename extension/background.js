@@ -150,12 +150,13 @@ async function appendTaskHistory(task, result) {
   const { taskHistory } = await chrome.storage.local.get("taskHistory");
   const history = taskHistory || [];
   history.unshift({
-    task,
+    task: PromptScrubber.scrub(task).sanitized,
+    planners: [...new Set(session?.planners || [])],
     ts: Date.now(),
     ok: !result?.error && !result?.stopped,
     stopped: Boolean(result?.stopped),
     steps: result?.actionLog?.length || 0,
-    error: result?.error || null,
+    error: result?.error ? PromptScrubber.scrub(result.error).sanitized : null,
   });
   // Keep last 50 entries
   await chrome.storage.local.set({ taskHistory: history.slice(0, 50) });
@@ -231,6 +232,14 @@ async function getSettings() {
 }
 
 // ── Tab helpers ───────────────────────────────────────────────────────────────
+function safeDestination(value) {
+  const dest = new URL(value);
+  if (dest.username || dest.password || !(dest.protocol === "https:" ||
+      (dest.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(dest.hostname))))
+    throw new Error("Unsafe navigation blocked.");
+  return dest.href;
+}
+
 async function ensureContent(tabId) {
   try {
     // allFrames: ensure all content scripts exist in every frame we may scan or act on.
@@ -591,6 +600,11 @@ async function callServer(payload, serverUrl, serverToken) {
     };
     try {
       VisionVaultPrivacyFirewall.assertSafeTransmission(verifiedBody);
+      if (verifiedBody.redactedImage) {
+        if (!session || verifiedBody.redactedImage !== session.redacted || session.skippedFrames ||
+            !session.scanCoverage?.faceOk || !session.scanCoverage?.ocrOk)
+          throw new Error("Image blocked. A current mask, complete frames, face detection and OCR are required.");
+      }
       const { redactionVerified, redactedImage, ...metadata } = verifiedBody;
       const terms = ((await getSettings()).blockTerms || "").toLowerCase().split(/\r?\n/).map(t => t.trim()).filter(Boolean);
       const inspect = value => {
@@ -817,7 +831,7 @@ async function phaseScan(task, preferredTabId = null, navigateBeforeScan = true)
   if (navigateBeforeScan && parsedTask?.siteUrl && !TaskPlanner.alreadyOnSite(tab.url || "", parsedTask.siteUrl)) {
     notifyPopup({ type: "step", step: 0, status: `Navigating to ${parsedTask.site || parsedTask.siteUrl}…` });
     try {
-      await chrome.tabs.update(tab.id, { url: parsedTask.siteUrl, active: true });
+      await chrome.tabs.update(tab.id, { url: safeDestination(parsedTask.siteUrl), active: true });
       await withDeadlineSoft(waitForTabLoad(tab.id, 10000, parsedTask.siteUrl), 12000, "initial site navigation");
       await withDeadlineSoft(waitForContent(tab.id, 6000), 8000, "initial site hydration");
       await new Promise(r => setTimeout(r, 600));
@@ -887,6 +901,8 @@ async function phaseScan(task, preferredTabId = null, navigateBeforeScan = true)
     windowId: tab.windowId,
     redacted: scan.redacted,
     redactionOk: true,
+    scanCoverage: scan.sourceBreakdown,
+    skippedFrames: scan.frameStats.skipped || !scan.frameStats.merged,
     piiCount: scan.piiCount,
     semanticScreen: scan.semanticScreen,
     privacyBudget: scan.privacyBudget,
@@ -1249,7 +1265,8 @@ async function trySiteSearchUrl(query) {
 
   notifyPopup({ type: "step", step: session.stepCount, status: `Using the site's own search page for "${query}".` });
   session.lastNavUrl = res.url;
-  chrome.tabs.update(session.tabId, { url: res.url });
+  if (new URL(safeDestination(res.url)).origin !== new URL(session.pageInfo.url).origin) return false;
+  await chrome.tabs.update(session.tabId, { url: res.url });
   await withDeadlineSoft(waitForTabLoad(session.tabId), 20000, "site search navigation");
   session.guard?.resetStall();
   await dismissOverlaysOnce();
@@ -1404,7 +1421,7 @@ async function phaseRun() {
           session.actionLog.push({ action: "navigate", value: session.parsedTask.siteUrl, serverMs: 0, ok: true });
           guard.record("navigate", null, session.parsedTask.siteUrl, true);
           guard.resetStall();
-          chrome.tabs.update(session.tabId, { url: session.parsedTask.siteUrl });
+          await chrome.tabs.update(session.tabId, { url: safeDestination(session.parsedTask.siteUrl) });
           await withDeadlineSoft(waitForTabLoad(session.tabId, 15000, session.parsedTask.siteUrl), 18000, "site navigation");
           await dismissOverlaysOnce();
           await rescanCurrentTab(true);
@@ -1489,6 +1506,10 @@ async function phaseRun() {
           plannerSource = "on-device";
         }
       }
+      const source = resp.tier || plannerSource;
+      (session.planners ||= []).push(["on-device", "mock", "rules"].includes(source) ? "Local rules"
+        : source === "ollama" ? "Self-hosted Ollama"
+        : ["openrouter","gemini"].includes(source) ? "Hosted " + source : "Unknown planner");
       const serverMs = Math.round(performance.now() - t0);
 
       if (session && session.checklist && typeof TaskChecklist !== "undefined") {
@@ -1601,10 +1622,12 @@ async function phaseRun() {
       // ── Open new tab ──
       if (actionType === "open_tab" && resp.value) {
         notifyPopup({ type: "step", step: session.stepCount, status: "Opening " + resp.value });
-        session.actionLog.push({ action: "open_tab", value: resp.value, serverMs, ok: true });
+        safeDestination(resp.value);
         // Save current tab context before switching
         pushTabContext();
         const newTabId = await withDeadlineSoft(openTab(resp.value), 20000, "open tab");
+        session.actionLog.push({action: "open_tab", serverMs, ok: Boolean(newTabId)});
+        if (!newTabId) return finish({error: "The requested tab did not open."});
         if (newTabId) {
           session.tabId = newTabId;
           const newTab = await new Promise(r => chrome.tabs.get(newTabId, r));
@@ -1651,7 +1674,9 @@ async function phaseRun() {
         if (resp.nextUrl) {
           pushTabContext();
           const newTabId = await withDeadlineSoft(openTab(resp.nextUrl), 20000, "open pipeline target tab");
-          if (newTabId) {
+          session.actionLog.push({action: "open_tab", serverMs, ok: Boolean(newTabId)});
+        if (!newTabId) return finish({error: "The requested tab did not open."});
+        if (newTabId) {
             session.tabId = newTabId;
             const newTab = await new Promise(r => chrome.tabs.get(newTabId, r));
             session.windowId = newTab.windowId;
@@ -2141,6 +2166,8 @@ async function rescanCurrentTab(resetFilled = false, reason = "agent") {
 
     session.redacted = scan.redacted;
     session.redactionOk = true;
+    session.scanCoverage = scan.sourceBreakdown;
+    session.skippedFrames = scan.frameStats.skipped || !scan.frameStats.merged;
     session.piiCount = scan.piiCount;
     session.semanticScreen = scan.semanticScreen;
     session.privacyBudget = scan.privacyBudget;
@@ -2271,7 +2298,7 @@ async function provideInput({ value, saveToVault, fieldKey, mark_id } = {}) {
       if (typeof VaultManager !== "undefined" && typeof VaultManager.saveVault === "function") {
         await VaultManager.saveVault(vault);
       } else {
-        await chrome.storage.local.set({ vault });
+        throw new Error("Encrypted storage unavailable.");
       }
     }
   }
@@ -2649,7 +2676,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           if (typeof VaultManager !== "undefined" && typeof VaultManager.saveVault === "function") {
             await VaultManager.saveVault(vault);
           } else {
-            await chrome.storage.local.set({ vault });
+            throw new Error("Encrypted storage unavailable.");
           }
         }
         await ensureContent(tab.id);

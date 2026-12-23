@@ -353,9 +353,19 @@ async function main() {
         task: "Find field", marks: [{label: value}], privacy_budget: {level: 0}
       }, url, key), plannerUrl, token, secret), /blocked|BLOCKED/);
     }
+    await h.worker.evaluate(async () => {
+      const {settings} = await chrome.storage.local.get("settings");
+      await chrome.storage.local.set({settings: {...settings, blockTerms:"restricted fixture"}});
+    });
+    await assert.rejects(h.worker.evaluate((url, key) => callServer({
+      task:"Find RESTRICTED FIXTURE", privacy_budget:{level:0}
+    }, url, key), plannerUrl, token), /Custom privacy/);
+    await assert.rejects(h.worker.evaluate((url,key) => callServer({
+      task:"Inspect", privacy_budget:{level:3}, image:"unverified", redactionVerified:true
+    },url,key),plannerUrl,token), /Image blocked/);
     assert.equal(plannerRequests.length, 1, "blocked prompts never reach the planner");
     assert.equal(JSON.parse(plannerRequests[0].body).redactedImage, "");
-    assert.equal(await h.worker.evaluate(async () => (await chrome.storage.local.get("blockedEvents")).blockedEvents.length), 5);
+    assert.equal(await h.worker.evaluate(async () => (await chrome.storage.local.get("blockedEvents")).blockedEvents.length), 7);
     await h.worker.evaluate(() => AuditLog.record({
       task: "Inspect image fixture", url: "http://127.0.0.1:8000/api/agent/step",
       body: "{}", image: "data:image/png;base64,iVBORw0KGgo=", outcome: "ok",

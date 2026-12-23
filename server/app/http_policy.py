@@ -1,6 +1,8 @@
 """Request policy for the planner API."""
 
 import hmac
+import time
+from collections import deque
 from ipaddress import ip_address
 
 from starlette.datastructures import Headers
@@ -13,6 +15,7 @@ MAX_REQUEST_BYTES = 12 * 1024 * 1024
 class PlannerPolicy:
     def __init__(self, app, *, token: str):
         self.app = app
+        self.requests = deque()
         self.authorization = f"Bearer {token}".encode() if token else None
 
     async def __call__(self, scope, receive, send):
@@ -49,6 +52,14 @@ class PlannerPolicy:
         if headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
             return await JSONResponse({"detail": "Expected application/json"}, 415)(scope, receive, send)
 
+        # Shared per planner process, after authentication. No client identifiers retained.
+        now = time.monotonic()
+        while self.requests and now - self.requests[0] >= 60:
+            self.requests.popleft()
+        if len(self.requests) >= 120:
+            return await JSONResponse({"detail": "Planner capacity exceeded"}, 429,
+                                      headers={"Retry-After": "60"})(scope, receive, send)
+        self.requests.append(now)
         declared_size = headers.get("content-length")
         if declared_size is not None:
             try:

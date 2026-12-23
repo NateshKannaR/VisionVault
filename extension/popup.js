@@ -270,8 +270,7 @@ async function loadVault() {
       console.warn("Could not load decrypted vault:", e);
     }
   } else {
-    const { vault } = await chrome.storage.local.get("vault");
-    v = vault || {};
+    throw new Error("Encrypted storage unavailable.");
   }
   VAULT_KEYS.forEach((k) => { const el = $("v-" + k); if (el) el.value = v[k] || ""; });
 
@@ -319,7 +318,7 @@ async function loadVault() {
             } else {
               delete v[key];
               if (typeof saveVault === "function") await saveVault(v);
-              else await chrome.storage.local.set({ vault: v });
+              else throw new Error("Encrypted storage unavailable.");
             }
             await loadVault();
             showStatus("vaultStatus", "info", `Deleted "${key}" from vault.`);
@@ -516,9 +515,9 @@ $("saveVault").addEventListener("click", async () => {
 
   try {
     if (typeof saveVault === "function") {
-      await saveVault(vault);
+      if (!await saveVault(vault)) throw new Error("Encrypted storage unavailable.");
     } else {
-      await chrome.storage.local.set({ vault });
+      throw new Error("Encrypted storage unavailable.");
     }
     const filled = Object.values(vault).filter(Boolean).length;
     showStatus("vaultStatus", "success", `Saved ${filled} value(s) locally with AES-GCM-256 encryption. Nothing was transmitted.`);
@@ -561,7 +560,7 @@ if ($("addVaultFieldBtn")) {
         let v = typeof getVault === "function" ? await getVault() : {};
         v[cleanKey] = val;
         if (typeof saveVault === "function") await saveVault(v);
-        else await chrome.storage.local.set({ vault: v });
+        else throw new Error("Encrypted storage unavailable.");
       }
       keyInput.value = "";
       valInput.value = "";
@@ -601,15 +600,14 @@ if ($("restoreTelemetryDefaultsBtn")) {
       if (typeof getVault === "function") {
         try { current = await getVault(); } catch (_) {}
       } else {
-        const res = await chrome.storage.local.get("vault");
-        current = res.vault || {};
+        throw new Error("Encrypted storage unavailable.");
       }
 
       const merged = Object.assign({}, current, telemetryDefaults);
       if (typeof saveVault === "function") {
         await saveVault(merged);
       } else {
-        await chrome.storage.local.set({ vault: merged });
+        throw new Error("Encrypted storage unavailable.");
       }
 
       await loadVault();
@@ -630,7 +628,7 @@ if ($("resetVaultBtn")) {
           await resetVaultToDefault();
         } else if (typeof DEFAULT_MISSION_VAULT !== "undefined") {
           if (typeof saveVault === "function") await saveVault({ ...DEFAULT_MISSION_VAULT });
-          else await chrome.storage.local.set({ vault: { ...DEFAULT_MISSION_VAULT } });
+          else throw new Error("Encrypted storage unavailable.");
         }
         await loadVault();
         showStatus("vaultStatus", "info", "Vault reset to default mission profile.");
@@ -651,7 +649,7 @@ if ($("clearVaultBtn")) {
           await clearVault();
         } else {
           if (typeof saveVault === "function") await saveVault({});
-          else await chrome.storage.local.set({ vault: {} });
+          else throw new Error("Encrypted storage unavailable.");
         }
         await loadVault();
         showStatus("vaultStatus", "info", "All vault credentials deleted.");
@@ -1122,7 +1120,7 @@ function setLiveStep(text, tier) {
   }
   liveStepRow.innerHTML =
     `<span class="log-icon"><span class="spinner"></span></span>` +
-    `<span class="log-msg">${text}</span>${tierPill(tier)}`;
+    `<span class="log-msg">${esc(text)}</span>${tierPill(tier)}`;
   logEntries.scrollTop = logEntries.scrollHeight;
 }
 function clearLiveStep() {
@@ -1662,6 +1660,7 @@ function renderHistory() {
     return `<button class="history-item" type="button" data-task="${esc(entry.task)}">
       <span class="history-status ${status}">${icon(status === "done" ? "check" : "alert")}<span>${labels[status]}</span></span>
       <strong>${esc(entry.task)}</strong>
+      <span class="history-item-meta">${esc(entry.planners?.join(" → ") || "No planner recorded")}</span>
       <span class="history-item-meta">${esc(formatAgo(entry.ts))} · ${steps} step${steps === 1 ? "" : "s"}${entry.error ? " · " + esc(entry.error.slice(0, 90)) : ""}</span>
     </button>`;
   }).join("");

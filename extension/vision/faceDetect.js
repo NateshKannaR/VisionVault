@@ -18,7 +18,7 @@
   let ortSession = null;
   let initPromise = null;
   let cachedPriors = null;
-  let backendUsed = "wasm";
+  let backendUsed = null;
 
   /**
    * Generates SSD prior boxes for UltraFace 320x240 input.
@@ -191,7 +191,7 @@
         executionProviders: providers,
         graphOptimizationLevel: "all"
       });
-      backendUsed = providers[0];
+      backendUsed = providers.join(" or ");
 
       console.log(`[vision] UltraFace model loaded successfully (backend: ${backendUsed}).`);
       return ortSession;

@@ -67,7 +67,7 @@
       enableOCR
         ? globalThis.OCRDetector.detectOCR(bitmap, options).catch(err => {
             console.warn("[vision] OCR detection failed:", err);
-            return { regions: [], text: "", inferenceMs: 0, totalMs: 0 };
+            return { regions: [], text: "", inferenceMs: 0, totalMs: 0, error: "OCR failed" };
           })
         : Promise.resolve({ regions: [], text: "", inferenceMs: 0, totalMs: 0, skipped: true }),
       globalThis.ViTScreenDetector?.analyzeScreenViT
@@ -97,7 +97,7 @@
       mergedRegions: merged,
       detectorsEnabled: { face: enableFaceDetection, ocr: enableOCR, vit: true },
       faceOk: enableFaceDetection && faceResult.backend !== "error",
-      ocrOk: enableOCR && !ocrResult.skipped,
+      ocrOk: enableOCR && !ocrResult.skipped && !ocrResult.error,
       vitOk: vitResult.backend !== "error",
       backend: faceResult.backend || "wasm",
       timings: {
@@ -121,14 +121,14 @@
 
     if (msg.type === "GET_ENGINE_INFO") {
       const hasWebGpu = typeof navigator !== "undefined" && !!navigator.gpu;
-      const backend = globalThis.FaceDetector?.backend || (hasWebGpu ? "webgpu" : "wasm_simd");
+      const backend = globalThis.FaceDetector?.backend || "Unavailable — model not loaded";
       sendResponse({
         ok: true,
         hasWebGpu,
-        hasViT: true,
-        vitModel: "VisionTransformer-MobileViT-Patch16",
+        hasViT: false,
+        vitModel: null,
         backend,
-        label: hasWebGpu ? "WebGPU (Hardware Accelerated)" : "WASM SIMD (Multi-threaded)"
+        label: backend
       });
       return true;
     }

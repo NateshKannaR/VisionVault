@@ -207,6 +207,18 @@
 
   let sessionDecryptedVault = null;
   let sessionPin = null;
+  let unlockedUntil = 0;
+  let lockTimer;
+  function cachePin(pin) {
+    sessionPin = pin;
+    unlockedUntil = Date.now() + 5 * 60 * 1000;
+    clearTimeout(lockTimer);
+    lockTimer = setTimeout(lockVault, 5 * 60 * 1000);
+    lockTimer?.unref?.();
+  }
+  function expireSession() {
+    if (sessionPin && Date.now() >= unlockedUntil) lockVault();
+  }
 
   function getSubtleCrypto() {
     if (typeof crypto !== "undefined" && crypto.subtle) return crypto.subtle;
@@ -387,6 +399,7 @@
    * Retrieves the local vault object from chrome.storage.local, decrypting with AES-GCM-256.
    */
   async function getVault(optionalPin) {
+    expireSession();
     if (sessionDecryptedVault) {
       return { ...sessionDecryptedVault };
     }
@@ -405,7 +418,7 @@
           try {
             const decrypted = await decryptVaultData(data.vaultEncrypted, pin);
             sessionDecryptedVault = decrypted;
-            sessionPin = pin;
+            cachePin(pin);
             return { ...(decrypted || {}) };
           } catch (_) {
             return {};
@@ -428,6 +441,7 @@
 
     // 2. Transparent migration: if legacy plaintext vault exists, encrypt it immediately
     if (data.vault) {
+      if (hasPin && !await verifyVaultPin(optionalPin || sessionPin || "")) return {};
       const v = data.vault || {};
       try {
         const secret = hasPin && (optionalPin || sessionPin)
@@ -448,6 +462,7 @@
    * Saves the vault object into chrome.storage.local encrypted with AES-GCM-256.
    */
   async function saveVault(vaultData, optionalPin) {
+    expireSession();
     const merged = { ...(vaultData || {}) };
 
     if (typeof chrome === "undefined" || !chrome.storage || !chrome.storage.local) {
@@ -576,14 +591,14 @@
         try {
           const decrypted = await decryptVaultData(data.vaultEncrypted, cleanPin);
           sessionDecryptedVault = Object.assign({}, decrypted);
-          sessionPin = cleanPin;
+          cachePin(cleanPin);
           return { success: true, vault: sessionDecryptedVault };
         } catch (e) {
           return { success: false, error: "Decryption failed: corrupted ciphertext or bad PIN" };
         }
       }
     }
-    sessionPin = cleanPin;
+    cachePin(cleanPin);
     sessionDecryptedVault = await getVault(cleanPin);
     return { success: true, vault: sessionDecryptedVault };
   }
@@ -592,11 +607,13 @@
    * Locks the vault in memory.
    */
   function lockVault() {
+    clearTimeout(lockTimer);
     sessionPin = null;
     sessionDecryptedVault = null;
   }
 
   function isVaultUnlockedInMemory() {
+    expireSession();
     return Boolean(sessionDecryptedVault !== null);
   }
 
@@ -624,7 +641,7 @@
       await chrome.storage.local.remove("vault");
     }
 
-    sessionPin = cleanPin;
+    cachePin(cleanPin);
     sessionDecryptedVault = currentData;
     return true;
   }

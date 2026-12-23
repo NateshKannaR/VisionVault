@@ -309,7 +309,7 @@
       worker = await initOCRWorker();
     } catch (err) {
       console.warn("[vision] OCR worker unavailable, skipping OCR detection:", err.message || err);
-      return { regions: [], text: "", inferenceMs: 0 };
+      return { regions: [], text: "", inferenceMs: 0, error: "OCR worker unavailable" };
     }
 
     let bitmap = imageSource;

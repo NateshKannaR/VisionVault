@@ -762,9 +762,10 @@
       let faceBoxes = [];
       let ocrRegions = [];
       let faceModelRan = false;
+      let ocrRan = false;
       let mergedRegions = domPii;
       let offscreenTimings = { faceInference: 0, ocrInference: 0, visionInference: 0, merge: 0 };
-      let offscreenBackend = "wasm_simd";
+      let offscreenBackend = "unavailable";
 
       const chromeApi = safeGetChrome();
       const cacheKey = visionCacheKey(rawScreenshot, settings);
@@ -775,6 +776,7 @@
         faceBoxes = cached.faceBoxes;
         ocrRegions = cached.ocrRegions;
         faceModelRan = cached.faceOk;
+        ocrRan = cached.ocrOk;
         if (cached.backend) offscreenBackend = cached.backend;
         offscreenTimings = { ...cached.timings, cached: true };
         domPii = filterMediaRegions(rawDomPii, faceModelRan);
@@ -831,6 +833,7 @@
             // The face model ran, so it — not a blanket rule — decides which pixels hold a
             // face. See filterMediaRegions for why this matters.
             faceModelRan = response.faceOk === true;
+            ocrRan = response.ocrOk === true;
             if (!faceModelRan) {
               console.warn("[vision] Face model produced no verdict; keeping the blanket media rule.");
             }
@@ -839,7 +842,9 @@
             // Only a complete answer is cached. A timed-out or partial round trip must not be
             // remembered, or one slow scan would suppress detection for every later scan of
             // the same page.
-            visionCachePut(cacheKey, { faceBoxes, ocrRegions, faceOk: faceModelRan, timings: offscreenTimings });
+            if ((settings.enableFaceDetection === false || faceModelRan) && (settings.enableOCR === false || ocrRan))
+              visionCachePut(cacheKey, { faceBoxes, ocrRegions, faceOk: faceModelRan, ocrOk: ocrRan,
+                backend: offscreenBackend, timings: offscreenTimings });
           } else {
             mergedRegions = mergeRegions(domPii, [], []);
           }
@@ -892,7 +897,7 @@
         // Whether the face model actually produced a verdict this scan. When it did not, the
         // blanket media rule stays in force and the masked count jumps — which is the correct
         // fail-closed behaviour, but indistinguishable from over-detection unless it is stated.
-        faceOk: faceModelRan,
+        faceOk: faceModelRan, ocrOk: ocrRan,
       };
 
       const timings = {

@@ -945,7 +945,7 @@ textarea { resize: vertical; min-height: 65px; }
       </button>
       <button type="button" class="nav-item" data-page="security" aria-controls="page-security">
         <span class="ni"><i class="fa-solid fa-shield-halved"></i></span>
-        <span class="workspace-link-label">HSM Security &amp; Audit</span>
+        <span class="workspace-link-label">Demo Security Notes</span>
       </button>
     </nav>
   </div>
@@ -991,14 +991,14 @@ textarea { resize: vertical; min-height: 65px; }
             <div class="t-stat-sub">MCF, URSC, LPSC, SAC, ISTRAC</div>
           </div>
           <div class="telemetry-stat-card">
-            <div class="t-stat-label"><span>KMS HSM Enclave</span><i class="fa-solid fa-key" style="color:var(--yellow)"></i></div>
-            <div class="t-stat-val">AES-256-GCM</div>
-            <div class="t-stat-sub">Hardware Enclave Active</div>
+            <div class="t-stat-label"><span>Storage Mode</span><i class="fa-solid fa-key" style="color:var(--yellow)"></i></div>
+            <div class="t-stat-val">Local Fixture</div>
+            <div class="t-stat-sub">Synthetic Browser Demo Only</div>
           </div>
           <div class="telemetry-stat-card">
-            <div class="t-stat-label"><span>Cloud PII Leakage</span><i class="fa-solid fa-shield-halved" style="color:var(--violet)"></i></div>
-            <div class="t-stat-val">0 Bytes</div>
-            <div class="t-stat-sub">100% Zero-Knowledge Sanitized</div>
+            <div class="t-stat-label"><span>Telemetry Status</span><i class="fa-solid fa-shield-halved" style="color:var(--violet)"></i></div>
+            <div class="t-stat-val">Unmeasured</div>
+            <div class="t-stat-sub">Inspect Privacy Tab in Extension</div>
           </div>
         </div>
 
@@ -1137,26 +1137,25 @@ textarea { resize: vertical; min-height: 65px; }
       </div>
     </div>
 
-    <!-- Security & HSM Audit Logs -->
+    <!-- Demo Security Scope & Notes -->
     <div class="page" id="page-security">
       <div class="inner">
-        <div class="page-badge" style="background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.35);color:var(--green);">SECURITY ENCLAVE</div>
-        <h1 class="page-title" tabindex="-1">Hardware Security Module (HSM) &amp; Zero-Knowledge Audit</h1>
-        <div class="page-sub">Cryptographic isolation verification and local-only token dispatch ledger.</div>
+        <div class="page-badge" style="background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.35);color:var(--green);">DEMO FIXTURE</div>
+        <h1 class="page-title" tabindex="-1">Demo Security Scope &amp; Fixture Notes</h1>
+        <div class="page-sub">This static portal simulates an HR and mission console using synthetic data only. No hardware security module or live audit ledger is connected.</div>
 
         <div class="telemetry-stat-card" style="margin-bottom:20px;">
-          <div class="t-stat-label"><span>Master Key Reference</span><span style="color:var(--green)">ONLINE</span></div>
-          <div class="t-stat-val" style="font-family:monospace;font-size:15px;">ISRO-HSM-2026-ROOT-AES256-GCM-SLOT-01</div>
-          <div class="t-stat-sub">Zero unencrypted PII transmitted over network. All transformations performed in browser client memory.</div>
+          <div class="t-stat-label"><span>Environment</span><span style="color:var(--yellow)">STATIC DEMO</span></div>
+          <div class="t-stat-val" style="font-family:monospace;font-size:15px;">SYNTHETIC-FIXTURE-LOCAL-BROWSER-ONLY</div>
+          <div class="t-stat-sub">For real encrypted vault storage and outbound request inspection, use the VisionVault browser extension.</div>
         </div>
 
         <div class="card">
-          <div class="card-title" style="color:var(--accent);"><i class="fa-solid fa-clock-rotate-left"></i> Real-Time Security &amp; Key Access Log</div>
+          <div class="card-title" style="color:var(--accent);"><i class="fa-solid fa-circle-info"></i> Sample Fixture Notice (Illustrative Only)</div>
           <div id="security-log-container" style="font-family:'JetBrains Mono',monospace;font-size:12.5px;color:#cbd5e1;line-height:1.9;background:rgba(3,7,18,0.9);padding:16px;border-radius:10px;border:1.5px solid var(--border);">
-            <div>[<span style="color:var(--green);">SEC-AUDIT</span>] HSM Master Key initialized: AES-256-GCM hardware enclave locked.</div>
-            <div>[<span style="color:var(--accent);">KMS-SYNC</span>] 6 Operator Mission Channels verified with zero cloud egress.</div>
-            <div>[<span style="color:var(--yellow);">AGENT-GUARD</span>] Redaction Sentinel active: DOM mutation observer armed.</div>
-            <div>[<span style="color:var(--violet);">ISRO-MCF</span>] Hassan Node Alpha-1 telemetry link operational at 8.400 GHz.</div>
+            <div>[<span style="color:var(--yellow);">FIXTURE</span>] No HSM, KMS, or government system is connected to this demo page.</div>
+            <div>[<span style="color:var(--accent);">DATA</span>] Use synthetic test records only — never enter real credentials or PII.</div>
+            <div>[<span style="color:var(--green);">AUDIT</span>] Live scan counts and outbound payload logs live in the VisionVault extension Privacy tab.</div>
           </div>
         </div>
       </div>

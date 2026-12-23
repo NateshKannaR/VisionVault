@@ -87,13 +87,33 @@ class PlannerHTTP(unittest.TestCase):
         legacy = self.request("POST", "/plan-action", payload)
         stream = self.request("POST", "/api/agent/step/stream", payload)
         self.assertEqual((step[0], legacy[0], stream[0]), (200, 200, 200))
-        self.assertEqual(json.loads(step[2]), json.loads(legacy[2]))
+        step_json = json.loads(step[2])
+        legacy_json = json.loads(legacy[2])
+        self.assertIsInstance(step_json.pop("latency_ms"), (int, float))
+        self.assertIsInstance(legacy_json.pop("latency_ms"), (int, float))
+        self.assertEqual(step_json, legacy_json)
         self.assertIn("text/event-stream", stream[1]["content-type"])
         events = [line[6:] for line in stream[2].decode().splitlines() if line.startswith("data: ")]
         self.assertEqual(events[-1], "[DONE]")
         result = json.loads(events[-2])
         self.assertFalse(result.pop("partial"))
-        self.assertEqual(result, json.loads(step[2]))
+        self.assertIsInstance(result.pop("latency_ms"), (int, float))
+        self.assertEqual(result, step_json)
+
+    def test_providers_status_and_policy(self):
+        status, _, body = self.request("GET", "/api/providers/status")
+        self.assertEqual(status, 200)
+        providers = json.loads(body)["providers"]
+        for key in ("ollama", "openai_compat", "openrouter", "gemini", "rules"):
+            self.assertIn(key, providers)
+        self.assertEqual(self.request("GET", "/api/providers/status", authenticated=False)[0], 401)
+        blocked_status, _, blocked_body = self.request("POST", "/api/agent/step", {
+            "task": "search for optics",
+            "marks": [{"id": 2, "role": "input:search", "label": "search"}],
+            "allowed_providers": ["openai_compat"],
+        })
+        self.assertEqual(blocked_status, 403)
+        self.assertEqual(json.loads(blocked_body)["detail"]["code"], "rules_fallback_blocked_by_policy")
 
     def test_strict_requires_inference(self):
         for route in ("/api/agent/step", "/plan-action", "/api/agent/step/stream"):

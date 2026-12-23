@@ -24,7 +24,7 @@ class PlannerPolicy:
 
         path = scope["path"].rstrip("/")
         is_plan = path in PLANNER_PATHS
-        if not is_plan and path != "/health":
+        if not is_plan and path not in ("/health", "/api/providers/status"):
             return await self.app(scope, receive, send)
 
         headers = Headers(scope=scope)

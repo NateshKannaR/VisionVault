@@ -81,6 +81,10 @@ class StepResponse(BaseModel):
     usage: Optional[Dict[str, int]] = None
     attempts: List[str] = Field(default_factory=list)
     source: Optional[str] = None
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    latency_ms: Optional[float] = None
+    mode: Optional[str] = None
     reasoning: str
     action: StepAction
     actions: Optional[List[Dict[str, Any]]] = None
@@ -159,6 +163,8 @@ class Progress(BaseModel):
 
 class AgentStepRequest(BaseModel):
     require_ai: bool = False
+    execution_mode: Optional[str] = None  # "hybrid" | "strict"
+    allowed_providers: Optional[List[str]] = None
     redactedImage: Optional[str] = None
     image: Optional[str] = None
     marks: List[Mark] = Field(default_factory=list, max_length=2000)
@@ -830,6 +836,90 @@ def plan_with_openrouter(req: AgentStepRequest) -> Optional[StepResponse]:
         elif "429" in text or "rate limit" in text.lower():
             trip_tier("openrouter", e)
         return None
+
+# ── OpenAI-Compatible / Self-Hosted Endpoint ─────────────────────────────────
+openai_compat_base_url = os.getenv("OPENAI_COMPAT_BASE_URL", "").strip().rstrip("/")
+openai_compat_api_key = os.getenv("OPENAI_COMPAT_API_KEY", "").strip()
+openai_compat_model = os.getenv("OPENAI_COMPAT_MODEL", "").strip()
+
+
+def _valid_http_base_url(url: str) -> bool:
+    if not url:
+        return False
+    lower = url.lower()
+    return (lower.startswith("http://") or lower.startswith("https://")) and "@" not in url.split("/", 3)[2]
+
+
+def plan_with_openai_compat(req: AgentStepRequest) -> Optional[StepResponse]:
+    base_url = os.getenv("OPENAI_COMPAT_BASE_URL", openai_compat_base_url).strip().rstrip("/")
+    api_key = os.getenv("OPENAI_COMPAT_API_KEY", openai_compat_api_key).strip()
+    model = os.getenv("OPENAI_COMPAT_MODEL", openai_compat_model).strip()
+    if not base_url or not model or not _valid_http_base_url(base_url):
+        return None
+
+    img_b64 = req.redactedImage or req.image or ""
+    if img_b64 and not img_b64.startswith("data:image"):
+        img_b64 = f"data:image/png;base64,{img_b64}"
+
+    marks_summary = marks_for_prompt(req, with_boxes=bool(img_b64))
+    prompt = build_planner_prompt(req, marks_summary)
+    if img_b64:
+        content: Any = [
+            {"type": "text", "text": prompt},
+            {"type": "image_url", "image_url": {"url": img_b64}},
+        ]
+    else:
+        content = prompt
+
+    payload = {
+        "model": model,
+        "messages": [{"role": "user", "content": content}],
+        "temperature": 0.1,
+        "max_tokens": 900,
+    }
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    endpoint = base_url if base_url.endswith("/chat/completions") else f"{base_url}/chat/completions"
+    try:
+        request = urllib.request.Request(endpoint, data=json.dumps(payload).encode("utf-8"), headers=headers)
+        timeout_s = float(os.getenv("OPENAI_COMPAT_TIMEOUT", "30"))
+        with urllib.request.urlopen(request, timeout=min(max(timeout_s, 1.0), 120.0)) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        raw = (data.get("choices") or [{}])[0].get("message", {}).get("content", "")
+        parsed = robust_json_parse(raw)
+        if not parsed:
+            print("[server] OpenAI-compatible endpoint returned an unparseable result")
+            return None
+        act = parsed.get("action", {})
+        if not isinstance(act, dict) or not act.get("type"):
+            return None
+        reasoning = parsed.get("reasoning", f"OpenAI-compatible ({model}) plan")
+        usage = {
+            k: v for k, v in (data.get("usage") or {}).items()
+            if type(v) is int and v >= 0 and k in ("prompt_tokens", "completion_tokens", "total_tokens")
+        }
+        return StepResponse(
+            usage=usage or None,
+            model=str(data.get("model") or model),
+            provider="openai_compat",
+            reasoning=reasoning,
+            action=StepAction(
+                type=act.get("type", "done"),
+                target=act.get("target"),
+                value=act.get("value"),
+                use_vault_field=act.get("use_vault_field"),
+                reasoning=reasoning,
+            ),
+        )
+    except Exception as e:
+        text = str(e)
+        print(f"[server] OpenAI-compatible request failed ({type(e).__name__})")
+        if "401" in text or "403" in text or "429" in text or "rate limit" in text.lower():
+            trip_tier("openai_compat", e)
+        return None
+
 
 # ── Instruction parsing (mirrors extension/task-planner.js) ───────────────────
 TAIL_RE = re.compile(
@@ -1793,24 +1883,75 @@ def livez():
 @app.get("/health")
 def health():
     local_model = ollama_model()
-    current_backend = "ollama" if local_model else ("openrouter" if openrouter_key else ("gemini" if gemini_key else "mock"))
+    compat_configured = bool(
+        os.getenv("OPENAI_COMPAT_BASE_URL", openai_compat_base_url).strip()
+        and os.getenv("OPENAI_COMPAT_MODEL", openai_compat_model).strip()
+        and _valid_http_base_url(os.getenv("OPENAI_COMPAT_BASE_URL", openai_compat_base_url).strip())
+    )
+    current_backend = (
+        "ollama" if local_model else
+        ("openai_compat" if compat_configured else
+         ("openrouter" if openrouter_key else ("gemini" if gemini_key else "mock")))
+    )
     return {
         "status": "ok",
         "backend": current_backend,
         "scope": "configuration and local discovery only",
         "chain": [t for t in [
             "ollama" if local_model else None,
+            "openai_compat" if compat_configured else None,
             "openrouter" if openrouter_key else None,
             "gemini" if gemini_key else None,
             "mock",
         ] if t],
         "models": {
             "ollama": local_model,
+            "openai_compat": os.getenv("OPENAI_COMPAT_MODEL", openai_compat_model).strip() or None,
             "openrouter": os.getenv("OPENROUTER_MODEL", "google/gemini-2.5-flash"),
             "gemini": os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
         },
         # Tiers currently rested by the circuit breaker, and how long until they are retried.
         "cooldowns": tier_status(),
+    }
+
+
+@app.get("/api/providers/status")
+def providers_status():
+    local_model = ollama_model()
+    compat_base = os.getenv("OPENAI_COMPAT_BASE_URL", openai_compat_base_url).strip()
+    compat_model = os.getenv("OPENAI_COMPAT_MODEL", openai_compat_model).strip()
+    cooldowns = tier_status()
+    return {
+        "scope": "configuration, circuit-breaker state, and local Ollama discovery only (no paid inference executed)",
+        "providers": {
+            "ollama": {
+                "configured": bool(OLLAMA_HOST),
+                "reachable": bool(local_model),
+                "model": local_model,
+                "cooldown": cooldowns.get("ollama"),
+            },
+            "openai_compat": {
+                "configured": bool(compat_base and compat_model and _valid_http_base_url(compat_base)),
+                "model": compat_model or None,
+                "cooldown": cooldowns.get("openai_compat"),
+            },
+            "openrouter": {
+                "configured": bool(openrouter_key),
+                "model": os.getenv("OPENROUTER_MODEL", "google/gemini-2.5-flash"),
+                "cooldown": cooldowns.get("openrouter"),
+            },
+            "gemini": {
+                "configured": bool(gemini_key),
+                "model": os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+                "cooldown": cooldowns.get("gemini"),
+            },
+            "rules": {
+                "configured": True,
+                "reachable": True,
+                "model": "deterministic-rules",
+                "cooldown": None,
+            },
+        },
     }
 
 # ---------------------------------------------------------------------------
@@ -2002,37 +2143,76 @@ def agent_plan(req: PlanRequest):
 
 
 def plan_step(req: AgentStepRequest) -> StepResponse:
+    strict = bool(req.require_ai or (req.execution_mode or "").strip().lower() == "strict")
+    allowed = {p.strip().lower() for p in req.allowed_providers} if req.allowed_providers is not None else None
+    compat_configured = bool(
+        os.getenv("OPENAI_COMPAT_BASE_URL", openai_compat_base_url).strip()
+        and os.getenv("OPENAI_COMPAT_MODEL", openai_compat_model).strip()
+        and _valid_http_base_url(os.getenv("OPENAI_COMPAT_BASE_URL", openai_compat_base_url).strip())
+    )
     providers = (
-        ("ollama", bool(OLLAMA_HOST), plan_with_ollama),
-        ("openrouter", bool(openrouter_key), plan_with_openrouter),
-        ("gemini", bool(gemini_key), plan_with_gemini),
+        ("ollama", bool(OLLAMA_HOST), plan_with_ollama, lambda: ollama_model()),
+        ("openai_compat", compat_configured, plan_with_openai_compat, lambda: os.getenv("OPENAI_COMPAT_MODEL", openai_compat_model).strip() or None),
+        ("openrouter", bool(openrouter_key), plan_with_openrouter, lambda: os.getenv("OPENROUTER_MODEL", "google/gemini-2.5-flash")),
+        ("gemini", bool(gemini_key), plan_with_gemini, lambda: os.getenv("GEMINI_MODEL", "gemini-2.5-flash")),
     )
     attempts = []
-    for tier, configured, provider in providers:
-        if not configured or not tier_available(tier):
+    skipped = {}
+    for tier, configured, provider, model_fn in providers:
+        if allowed is not None and tier not in allowed:
+            skipped[tier] = "blocked_by_policy"
             continue
+        if not configured:
+            continue
+        if not tier_available(tier):
+            skipped[tier] = "circuit_breaker_open"
+            continue
+        t0 = time.monotonic()
         try:
             attempts.append(tier)
             plan = provider(req)
+            latency_ms = round((time.monotonic() - t0) * 1000.0, 2)
             if plan:
                 original = plan.action.model_dump()
                 repaired = repair_plan(plan.model_copy(deep=True), req, tier)
                 changed = original != repaired.action.model_dump()
-                if changed and req.require_ai:
+                if changed and strict:
+                    skipped[tier] = "repaired_action_rejected_in_strict_mode"
                     continue
                 plan = repaired
                 plan.attempts = attempts
                 plan.source = "rules" if changed else tier
+                plan.provider = "rules" if changed else tier
+                plan.model = plan.model or model_fn()
+                plan.latency_ms = latency_ms
+                plan.mode = "strict" if strict else "hybrid"
                 plan.tier = tier
                 return plan
         except Exception as error:
             trip_tier(tier, error)
+            skipped[tier] = type(error).__name__
 
-    if req.require_ai:
-        raise HTTPException(503, detail={"code": "no_usable_ai_action", "attempts": attempts})
+    if strict:
+        raise HTTPException(503, detail={
+            "code": "no_usable_ai_action",
+            "mode": "strict",
+            "attempts": attempts,
+            "skipped": skipped,
+        })
+    if allowed is not None and "rules" not in allowed and "offline" not in allowed:
+        raise HTTPException(403, detail={
+            "code": "rules_fallback_blocked_by_policy",
+            "attempts": attempts,
+            "skipped": skipped,
+        })
+    t0 = time.monotonic()
     plan = rules_plan(req.marks, req.task, req.filled_mark_ids, req.page_info, req.progress)
     plan = repair_plan(plan, req, "mock")
     plan.source = "rules"
+    plan.provider = "rules"
+    plan.model = "deterministic-rules"
+    plan.latency_ms = round((time.monotonic() - t0) * 1000.0, 2)
+    plan.mode = "hybrid"
     plan.attempts = attempts
     plan.tier = "mock"  # Legacy clients use this wire value for the rules engine.
     return plan

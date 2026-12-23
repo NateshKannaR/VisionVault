@@ -2550,14 +2550,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           });
         });
 
-        const mergedRegions = visionResp?.result?.mergedRegions || [];
-        console.log(`[vision] In-page image scan detected ${mergedRegions.length} sensitive region(s).`);
-
-        if (mergedRegions.length === 0) {
-          sendResponse({ ok: true, redactedDataUrl: rawScreenshot, regionsCount: 0 });
-          return;
-        }
-
+        if (!visionResp?.ok || !visionResp.result?.faceOk || !visionResp.result.ocrOk ||
+            !Array.isArray(visionResp.result.mergedRegions))
+          throw new Error("Image scan incomplete. Both face and OCR detectors must finish.");
+        const mergedRegions = visionResp.result.mergedRegions;
         const redactedImage = await redactImage(rawScreenshot, mergedRegions, 0, 0, "black");
         sendResponse({
           ok: true,
@@ -2751,9 +2747,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
-  if (msg.type === "OPEN_DPDP_CERTIFICATE") {
+  if (msg.type === "OPEN_SCAN_SUMMARY") {
     (async () => {
       try {
+        if (!session || sender.tab?.id !== session.tabId) {
+          sendResponse({ok: false, error: "Scan this tab in VisionVault first."});
+          return;
+        }
         const report = await VaultCrypto.generateSessionReport({
           piiCount: session?.piiCount,
           marksCount: session?.marks?.length,

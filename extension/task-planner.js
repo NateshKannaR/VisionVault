@@ -1903,20 +1903,20 @@
         return { action: "type", mark_id: vehicleInput.id, value: vehicle, reasoning: `Fill Launch Vehicle "${vehicle}"` };
       }
 
-      // 3. Fill Operator & PII credentials from local Zero-PII Vault
+      // 3. Fill Operator & PII credentials from local local vault
       const opInput = available.find(m => FILLABLE_ROLES.has(m.role) && (/operator|officer|full\s*name/i.test(m.label || "") || m.vaultKey === "operator" || m.vaultKey === "name" || m.id === "n-operator"));
       if (opInput) {
-        return { action: "type", mark_id: opInput.id, use_vault_field: "operator", reasoning: "Fill Operator on Duty from Zero-PII Vault" };
+        return { action: "type", mark_id: opInput.id, use_vault_field: "operator", reasoning: "Fill Operator on Duty from local vault" };
       }
 
       const phoneInput = available.find(m => FILLABLE_ROLES.has(m.role) && (/phone|mobile/i.test(m.label || "") || m.role === "input:tel" || m.vaultKey === "phone" || m.id === "n-phone"));
       if (phoneInput) {
-        return { action: "type", mark_id: phoneInput.id, use_vault_field: "phone", reasoning: "Fill Operator Phone from Zero-PII Vault (tokenized)" };
+        return { action: "type", mark_id: phoneInput.id, use_vault_field: "phone", reasoning: "Fill Operator Phone from local vault (tokenized)" };
       }
 
       const keyInput = available.find(m => FILLABLE_ROLES.has(m.role) && (/encryption|kms|key\s*ref/i.test(m.label || "") || m.vaultKey === "encryption_key_ref" || m.id === "n-encryption_key_ref"));
       if (keyInput) {
-        return { action: "type", mark_id: keyInput.id, use_vault_field: "encryption_key_ref", reasoning: "Inject ISRO KMS Encryption Key from Zero-PII Vault" };
+        return { action: "type", mark_id: keyInput.id, use_vault_field: "encryption_key_ref", reasoning: "Inject ISRO KMS Encryption Key from local vault" };
       }
 
       // 4. Submit form
@@ -1958,7 +1958,7 @@
         progress.auditExecuted = true;
         return { action: "click", mark_id: auditBtn.id, reasoning: "Execute on-device privacy compliance scan for exposed PII and unredacted media" };
       }
-      return { action: "done", reasoning: "On-device Privacy & Security Compliance Audit complete: 0 unredacted PII leaks detected. All faces and contact details verified protected." };
+      return { action: "done", reasoning: "Review the local scan. No independent leak test was performed." };
     }
 
     // Scenario 2: Space Hardware Tender & RFP Monitor
@@ -2018,7 +2018,7 @@
         }
         const phoneInput = available.find(m => FILLABLE_ROLES.has(m.role) && (/phone|mobile/i.test(m.label || "") || m.role === "input:tel" || m.vaultKey === "phone"));
         if (phoneInput) {
-          return { action: "type", mark_id: phoneInput.id, use_vault_field: "phone", reasoning: "Fill Candidate Contact from local Vault (zero PII exposure)" };
+          return { action: "type", mark_id: phoneInput.id, use_vault_field: "phone", reasoning: "Fill Candidate Contact from local Vault" };
         }
         const eduInput = available.find(m => FILLABLE_ROLES.has(m.role) && (/education|degree|qualification|discipline/i.test(m.label || "") || m.vaultKey === "education"));
         if (eduInput) {

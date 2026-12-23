@@ -28,7 +28,7 @@ for label in ("BUDGET_SIMULATION_DATA", "runUIDetectorInference", "hardware_atte
 if len(sys.argv) == 1:
     sys.exit(0)
 failures = []
-for path in ["index.html", "employee-portal.html", "hr-portal.html", "login.html", "isro-intranet-demo.html",
+for path in ["demo-page.html", "index.html", "employee-portal.html", "hr-portal.html", "login.html", "isro-intranet-demo.html",
              "assets/site.js", "assets/site.css", "assets/prompt-scrubber.js", "downloads/SHA256SUMS",
              "downloads/visionvault-chromium.zip", "downloads/visionvault-firefox.zip"]:
     try:
@@ -44,4 +44,11 @@ for path in ["index.html", "employee-portal.html", "hr-portal.html", "login.html
     except Exception as exc:
         print("FAIL", path, str(exc))
         failures.append(path)
+for name in ("employee-portal", "hr-portal", "login", "isro-intranet-demo", "visionvault-extension.zip"):
+    expected = "/downloads/visionvault-chromium.zip" if name.endswith(".zip") else "/" + name + ".html"
+    for suffix in ([""] if name.endswith(".zip") else ["", "/"]):
+        url = sys.argv[1].rstrip("/") + "/" + name + suffix
+        with urllib.request.urlopen(url, timeout=40) as response:
+            assert response.status == 200 and response.url == sys.argv[1].rstrip("/") + expected, url
+            print("PASS", name + suffix, "redirect")
 sys.exit(bool(failures))

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    {
+      "source": "/visionvault-extension.zip",
+      "destination": "/downloads/visionvault-chromium.zip",
+      "permanent": false
+    },
+    {
+      "source": "/employee-portal",
+      "destination": "/employee-portal.html",
+      "permanent": false
+    },
+    {
+      "source": "/employee-portal/",
+      "destination": "/employee-portal.html",
+      "permanent": false
+    },
+    {
+      "source": "/hr-portal",
+      "destination": "/hr-portal.html",
+      "permanent": false
+    },
+    {
+      "source": "/hr-portal/",
+      "destination": "/hr-portal.html",
+      "permanent": false
+    },
+    {
+      "source": "/login",
+      "destination": "/login.html",
+      "permanent": false
+    },
+    {
+      "source": "/login/",
+      "destination": "/login.html",
+      "permanent": false
+    },
+    {
+      "source": "/isro-intranet-demo",
+      "destination": "/isro-intranet-demo.html",
+      "permanent": false
+    },
+    {
+      "source": "/isro-intranet-demo/",
+      "destination": "/isro-intranet-demo.html",
+      "permanent": false
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; img-src 'self' data: blob:; font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=()"
+        }
+      ]
+    }
+  ]
+}

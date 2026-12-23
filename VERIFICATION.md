@@ -62,6 +62,7 @@ Line references point to the indicated baseline or changed source. The generated
 | isro-panel/server.js 312–400 | Medium | Local demo endpoints absent from static hosting | Clearly label storage scope and use local demo calls only on loopback. No official services are connected. |
 | eval/generate-report.js 61–66, 170 | Medium | Missing benchmark fields printed as undefined or zero | Render unavailable fields as n/a. |
 | package.json 3, .github/workflows/ci.yml 13 | Medium | Version drift and missing deployment checks | Align 1.2.0 manifests and package metadata. Gate artifact upload on planner, browser, dependency and deployment checks. Repository branch protection is separate. |
+| isro-panel/vercel.json 3, scripts/build-site.js 104 | High | Preview aliases returned 404 because the active Vercel root lacked routing and demo-page.html | Added redirects, deployed headers, copied demo page and extended deployment checks. |
 
 ## Reproduction
 

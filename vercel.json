@@ -6,56 +6,46 @@
       "source": "/visionvault-extension.zip",
       "destination": "/downloads/visionvault-chromium.zip",
       "permanent": false
-    }
-  ],
-  "rewrites": [
+    },
     {
       "source": "/employee-portal",
-      "destination": "/employee-portal.html"
+      "destination": "/employee-portal.html",
+      "permanent": false
     },
     {
       "source": "/employee-portal/",
-      "destination": "/employee-portal.html"
-    },
-    {
-      "source": "/employee-portal.html",
-      "destination": "/employee-portal.html"
+      "destination": "/employee-portal.html",
+      "permanent": false
     },
     {
       "source": "/hr-portal",
-      "destination": "/hr-portal.html"
+      "destination": "/hr-portal.html",
+      "permanent": false
     },
     {
       "source": "/hr-portal/",
-      "destination": "/hr-portal.html"
-    },
-    {
-      "source": "/hr-portal.html",
-      "destination": "/hr-portal.html"
+      "destination": "/hr-portal.html",
+      "permanent": false
     },
     {
       "source": "/login",
-      "destination": "/login.html"
+      "destination": "/login.html",
+      "permanent": false
     },
     {
       "source": "/login/",
-      "destination": "/login.html"
-    },
-    {
-      "source": "/login.html",
-      "destination": "/login.html"
+      "destination": "/login.html",
+      "permanent": false
     },
     {
       "source": "/isro-intranet-demo",
-      "destination": "/isro-intranet-demo.html"
+      "destination": "/isro-intranet-demo.html",
+      "permanent": false
     },
     {
       "source": "/isro-intranet-demo/",
-      "destination": "/isro-intranet-demo.html"
-    },
-    {
-      "source": "/isro-intranet-demo.html",
-      "destination": "/isro-intranet-demo.html"
+      "destination": "/isro-intranet-demo.html",
+      "permanent": false
     }
   ],
   "headers": [

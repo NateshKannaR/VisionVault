@@ -4,1792 +4,13 @@
 <meta charset="UTF-8"/>
 <meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; base-uri 'self'; connect-src 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>VisionVault — Browser Privacy Workspace</title>
-<meta name="description" content="Scan browser pages locally, review redacted previews, and try prompt redaction in the VisionVault workspace."/>
-<meta name="theme-color" content="#0a101c">
+<title>VisionVault — Local-First AI Privacy &amp; Browser Automation</title>
+<meta name="description" content="Scan browser pages locally, enforce privacy policies, redact sensitive text and documents, and review browser automation before anything leaves your device."/>
+<meta name="theme-color" content="#070c16">
 <link rel="icon" type="image/png" href="assets/icon32.png">
-
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"/>
-
-<style>
-:root {
-  --bg-base: #0c1427;
-  --bg-surface: #111d38;
-  --bg-surface-elevated: #17264a;
-  --bg-glass: rgba(16, 27, 52, 0.88);
-  --border-subtle: rgba(255, 255, 255, 0.12);
-  --border-glow: rgba(0, 229, 255, 0.28);
-  --border-glow-hover: rgba(0, 229, 255, 0.5);
-  --text-main: #f8fafc;
-  --text-muted: #94a3b8;
-  --text-faint: #64748b;
-  --accent-cyan: #00e5ff;
-  --accent-cyan-dim: #38bdf8;
-  --accent-emerald: #10b981;
-  --accent-violet: #818cf8;
-  --accent-amber: #f59e0b;
-  --accent-rose: #f43f5e;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
-  --font-display: 'Space Grotesk', sans-serif;
-}
-
-* { box-sizing: border-box; margin: 0; padding: 0; }
-html { scroll-behavior: smooth; font-family: var(--font-sans); color: var(--text-main); background: var(--bg-base); font-size: 15px; }
-
-body {
-  min-height: 100vh;
-  overflow-x: hidden;
-  background-color: var(--bg-base);
-  background-image: 
-    radial-gradient(circle at 50% -10%, rgba(0, 229, 255, 0.16) 0%, transparent 60%),
-    radial-gradient(circle at 90% 30%, rgba(129, 140, 248, 0.1) 0%, transparent 45%),
-    radial-gradient(circle at 10% 70%, rgba(16, 185, 129, 0.08) 0%, transparent 40%),
-    linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 100% 100%, 48px 48px, 48px 48px;
-  -webkit-font-smoothing: antialiased;
-}
-
-/* Custom Scrollbar */
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-track { background: var(--bg-base); }
-::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: var(--accent-cyan); }
-
-/* Containers */
-.container {
-  max-width: 82rem;
-  margin: 0 auto;
-  padding: 0 2rem;
-}
-
-.btn-block {
-  width: 100%;
-  min-height: 48px;
-  justify-content: center;
-}
-.pt-split-grid {
-  display: grid;
-  grid-template-columns: 1fr 1.25fr;
-  gap: 1.5rem;
-  align-items: stretch;
-}
-.ui-split-grid {
-  display: grid;
-  grid-template-columns: 1.5fr 1fr;
-  gap: 1.5rem;
-  align-items: stretch;
-}
-.table-scroll-hint {
-  display: none;
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  color: var(--accent-cyan);
-  margin-bottom: 8px;
-  align-items: center;
-  gap: 6px;
-}
-@media (max-width: 960px) {
-  .pt-split-grid, .ui-split-grid {
-    grid-template-columns: 1fr !important;
-    gap: 1.25rem;
-  }
-}
-@media (max-width: 768px) {
-  .table-scroll-hint { display: flex; }
-}
-
-/* Reusable Buttons */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  padding: 0.65rem 1.35rem;
-  font-size: 0.92rem;
-  font-weight: 700;
-  border-radius: 10px;
-  text-decoration: none;
-  cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  border: 1px solid transparent;
-  font-family: var(--font-display);
-  white-space: nowrap;
-}
-
-.btn-primary {
-  background: linear-gradient(135deg, #ffffff 0%, #e2e8f0 100%);
-  color: #030712;
-  box-shadow: 0 4px 20px rgba(255, 255, 255, 0.2);
-}
-.btn-primary:hover {
-  background: #ffffff;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 28px rgba(0, 229, 255, 0.45);
-}
-
-.btn-secondary {
-  background: var(--bg-surface-elevated);
-  color: var(--text-main);
-  border: 1px solid var(--border-subtle);
-}
-.btn-secondary:hover {
-  background: #152445;
-  border-color: rgba(255, 255, 255, 0.25);
-  transform: translateY(-2px);
-}
-
-.btn-glow {
-  background: linear-gradient(135deg, rgba(0, 229, 255, 0.18), rgba(129, 140, 248, 0.18));
-  color: var(--accent-cyan);
-  border: 1.5px solid rgba(0, 229, 255, 0.45);
-  box-shadow: 0 4px 20px rgba(0, 229, 255, 0.15);
-}
-.btn-glow:hover {
-  background: linear-gradient(135deg, rgba(0, 229, 255, 0.3), rgba(129, 140, 248, 0.3));
-  border-color: var(--accent-cyan);
-  box-shadow: 0 6px 30px rgba(0, 229, 255, 0.4);
-  transform: translateY(-2px);
-}
-
-.btn-sm {
-  padding: 0.42rem 0.95rem;
-  font-size: 0.82rem;
-  border-radius: 8px;
-}
-
-/* Section Header Typography */
-.section-header {
-  text-align: center;
-  max-width: 56rem;
-  margin: 0 auto 3.5rem auto;
-}
-.section-tag {
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
-  color: var(--accent-cyan);
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  margin-bottom: 0.85rem;
-  font-weight: 800;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.section-title {
-  font-family: var(--font-display);
-  font-size: clamp(2rem, 4vw, 2.75rem);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.2;
-  margin-bottom: 1.1rem;
-  color: #fff;
-}
-.section-desc {
-  font-size: 1.1rem;
-  color: var(--text-muted);
-  line-height: 1.65;
-}
-
-/* ==========================================================================
-   FEATURE 1: DUAL-LENS INSPECTOR (WHAT YOU SEE vs WHAT CLOUD LLM SEES)
-   ========================================================================== */
-.inspector-section {
-  padding: 5.5rem 0;
-  position: relative;
-}
-
-.inspector-container {
-  background: var(--bg-surface);
-  border: 1.5px solid var(--border-glow);
-  border-radius: 20px;
-  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(0, 229, 255, 0.12);
-  overflow: hidden;
-}
-
-.inspector-topbar {
-  background: #060b18;
-  padding: 14px 24px;
-  border-bottom: 1px solid var(--border-subtle);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.inspector-views {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--bg-surface-elevated);
-  padding: 4px;
-  border-radius: 10px;
-  border: 1px solid var(--border-subtle);
-}
-
-.inspector-view-btn {
-  padding: 6px 14px;
-  font-size: 0.82rem;
-  font-weight: 700;
-  border-radius: 7px;
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: all 0.2s;
-  font-family: var(--font-display);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.inspector-view-btn.active {
-  background: rgba(0, 229, 255, 0.18);
-  color: var(--accent-cyan);
-  border: 1px solid rgba(0, 229, 255, 0.4);
-}
-
-.inspector-split {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  min-height: 480px;
-}
-@media(max-width: 960px) {
-  .inspector-split { grid-template-columns: 1fr; }
-}
-
-.pane {
-  padding: 2rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-}
-
-.pane-user {
-  background: #080f20;
-  border-right: 1px solid var(--border-subtle);
-}
-
-.pane-wire {
-  background: #060a16;
-  position: relative;
-}
-
-.pane-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border-subtle);
-}
-.pane-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 0.95rem;
-  font-weight: 800;
-  font-family: var(--font-display);
-}
-.pane-badge {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  padding: 3px 8px;
-  border-radius: 6px;
-  font-weight: 700;
-}
-.badge-local { background: rgba(16, 185, 129, 0.15); color: var(--accent-emerald); border: 1px solid rgba(16, 185, 129, 0.3); }
-.badge-cloud { background: rgba(0, 229, 255, 0.15); color: var(--accent-cyan); border: 1px solid rgba(0, 229, 255, 0.3); }
-
-/* Sample Profile Card inside Pane */
-.mock-profile-card {
-  background: var(--bg-surface-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: 14px;
-  padding: 1.5rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1.2rem;
-}
-
-.mock-avatar-row {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-.mock-avatar-box {
-  width: 68px;
-  height: 68px;
-  border-radius: 12px;
-  overflow: hidden;
-  border: 1.5px solid var(--border-subtle);
-  position: relative;
-  background: #0f172a;
-}
-.mock-avatar-box img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.mock-avatar-blurred {
-  filter: blur(10px) brightness(0.7);
-  transform: scale(1.1);
-}
-
-.mock-fields-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-}
-@media(max-width: 500px) {
-  .mock-fields-grid { grid-template-columns: 1fr; }
-}
-
-.mock-field {
-  background: rgba(3, 7, 18, 0.6);
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  padding: 10px 12px;
-}
-.mock-field-lbl {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  color: var(--text-faint);
-  text-transform: uppercase;
-  margin-bottom: 4px;
-}
-.mock-field-val {
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: #fff;
-  word-break: break-all;
-}
-
-/* Redacted Elements in Wire Pane */
-.token-placeholder {
-  color: var(--accent-cyan);
-  background: rgba(0, 229, 255, 0.12);
-  border: 1px solid rgba(0, 229, 255, 0.35);
-  padding: 2px 7px;
-  border-radius: 5px;
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-  display: inline-block;
-}
-
-.token-blackout {
-  background: #020617;
-  color: #ef4444;
-  border: 1px solid rgba(239, 68, 68, 0.4);
-  padding: 2px 7px;
-  border-radius: 5px;
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* Redaction Toggles Toolbar */
-.inspector-toolbar {
-  background: #050914;
-  padding: 1rem 2rem;
-  border-top: 1px solid var(--border-subtle);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 1.2rem;
-}
-.toggles-group {
-  display: flex;
-  align-items: center;
-  gap: 1.25rem;
-  flex-wrap: wrap;
-}
-.toggle-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-.toggle-item input[type="checkbox"] {
-  accent-color: var(--accent-cyan);
-  width: 16px;
-  height: 16px;
-  cursor: pointer;
-}
-
-/* Raw Wire JSON View */
-.raw-json-view {
-  display: none;
-  padding: 2rem;
-  background: #050914;
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-  line-height: 1.6;
-  color: #38bdf8;
-  max-height: 480px;
-  overflow-y: auto;
-}
-.raw-json-view pre {
-  margin: 0;
-  white-space: pre-wrap;
-}
-
-/* ==========================================================================
-   FEATURE 2: 8-STAGE AUTONOMOUS AGENT PIPELINE
-   ========================================================================== */
-.loop-section {
-  padding: 5.5rem 0;
-}
-
-.stages-wrapper {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 20px;
-  padding: 2.5rem;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
-}
-
-.stages-legend {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 2rem;
-  padding-bottom: 1.25rem;
-  border-bottom: 1px solid var(--border-subtle);
-  flex-wrap: wrap;
-  gap: 1rem;
-}
-.legend-group {
-  display: flex;
-  align-items: center;
-  gap: 1.8rem;
-  flex-wrap: wrap;
-}
-.legend-pill {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.85rem;
-  font-family: var(--font-mono);
-  font-weight: 600;
-}
-.legend-box {
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-}
-.box-local { background: var(--accent-emerald); }
-.box-wire { background: var(--accent-rose); }
-.box-server { background: var(--accent-violet); }
-
-.stages-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 1.1rem;
-}
-@media (max-width: 1024px) {
-  .stages-grid { grid-template-columns: repeat(2, 1fr); }
-}
-@media (max-width: 600px) {
-  .stages-grid { grid-template-columns: 1fr; }
-}
-
-.sim-play-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 14px;
-  border-radius: 8px;
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  font-weight: 700;
-  background: rgba(0, 229, 255, 0.12);
-  border: 1px solid rgba(0, 229, 255, 0.35);
-  color: var(--accent-cyan);
-  cursor: pointer;
-  transition: all 0.25s ease;
-}
-.sim-play-btn:hover {
-  background: rgba(0, 229, 255, 0.22);
-  border-color: var(--accent-cyan);
-  box-shadow: 0 0 16px rgba(0, 229, 255, 0.35);
-  transform: translateY(-1px);
-}
-
-.stage-card {
-  background: var(--bg-surface-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: 14px;
-  padding: 1.25rem 1.2rem;
-  cursor: pointer;
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-.stage-card:hover, .stage-card.active {
-  border-color: var(--accent-cyan);
-  background: #131e38;
-  transform: translateY(-3px);
-  box-shadow: 0 10px 25px rgba(0, 229, 255, 0.16);
-}
-.stage-card.active::before {
-  content: "";
-  position: absolute;
-  top: 0; left: 0; right: 0; height: 3px;
-  background: linear-gradient(90deg, var(--accent-cyan), var(--accent-violet));
-}
-
-.stage-num {
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  font-weight: 800;
-  color: var(--accent-cyan);
-  margin-bottom: 0.55rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.stage-zone-badge {
-  font-size: 0.65rem;
-  padding: 2px 7px;
-  border-radius: 4px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-}
-.zone-local { background: rgba(16, 185, 129, 0.15); color: var(--accent-emerald); border: 1px solid rgba(16, 185, 129, 0.3); }
-.zone-wire { background: rgba(244, 63, 94, 0.15); color: var(--accent-rose); border: 1px solid rgba(244, 63, 94, 0.3); }
-.zone-server { background: rgba(129, 140, 248, 0.15); color: var(--accent-violet); border: 1px solid rgba(129, 140, 248, 0.3); }
-
-.stage-title {
-  font-size: 1rem;
-  font-weight: 700;
-  margin-bottom: 0.35rem;
-  color: #fff;
-  font-family: var(--font-display);
-}
-.stage-sub {
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-  color: var(--text-faint);
-  line-height: 1.4;
-  margin-bottom: 0.75rem;
-}
-.stage-micro-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border-radius: 6px;
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  font-weight: 600;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: var(--accent-cyan);
-  width: fit-content;
-}
-
-/* Stage Detail Box - Technical Enclave Inspector */
-.stage-detail-box {
-  margin-top: 1.8rem;
-  background: var(--bg-surface-elevated);
-  border: 1.5px solid var(--border-glow);
-  border-radius: 16px;
-  padding: 1.8rem;
-  box-shadow: 0 15px 40px rgba(0, 0, 0, 0.5);
-}
-
-.detail-header-bar {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1.2rem;
-  margin-bottom: 1.4rem;
-  padding-bottom: 1.2rem;
-  border-bottom: 1px solid var(--border-subtle);
-  flex-wrap: wrap;
-}
-.detail-title-group {
-  display: flex;
-  align-items: center;
-  gap: 1.2rem;
-}
-.detail-icon {
-  width: 50px;
-  height: 50px;
-  border-radius: 12px;
-  background: rgba(0, 229, 255, 0.12);
-  border: 1.5px solid rgba(0, 229, 255, 0.4);
-  display: grid;
-  place-items: center;
-  color: var(--accent-cyan);
-  font-size: 22px;
-  flex-shrink: 0;
-}
-.detail-heading {
-  font-family: var(--font-display);
-  font-size: 1.22rem;
-  font-weight: 800;
-  color: #fff;
-  margin-bottom: 0.25rem;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.detail-body-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-  gap: 1.6rem;
-}
-@media (max-width: 950px) {
-  .detail-body-split {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.detail-narrative {
-  font-size: 0.92rem;
-  color: var(--text-muted);
-  line-height: 1.65;
-  margin-bottom: 1.2rem;
-}
-
-.detail-specs-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.85rem;
-}
-@media (max-width: 580px) {
-  .detail-specs-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .loop-section { overflow-x: clip; }
-}
-
-.spec-tile {
-  background: rgba(10, 16, 32, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 10px;
-  padding: 0.85rem 0.95rem;
-}
-.spec-tile-label {
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
-  font-weight: 800;
-  color: var(--text-faint);
-  letter-spacing: 0.06em;
-  margin-bottom: 0.3rem;
-  text-transform: uppercase;
-}
-.spec-tile-val {
-  overflow-wrap: anywhere;
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: #f1f5f9;
-  line-height: 1.4;
-}
-
-.detail-terminal {
-  min-width: 0;
-  background: #060913;
-  border: 1px solid rgba(0, 229, 255, 0.25);
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
-  display: flex;
-  flex-direction: column;
-}
-.detail-terminal-header {
-  flex-wrap: wrap;
-  gap: 6px;
-  background: rgba(15, 23, 42, 0.85);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 0.65rem 1rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.terminal-dots {
-  display: flex;
-  gap: 6px;
-}
-.terminal-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-}
-.dot-red { background: #ef4444; }
-.dot-yellow { background: #f59e0b; }
-.dot-green { background: #10b981; }
-
-.terminal-title {
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  color: var(--text-muted);
-  font-weight: 600;
-}
-.terminal-tag {
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: rgba(0, 229, 255, 0.12);
-  color: var(--accent-cyan);
-  font-weight: 700;
-}
-
-.detail-code-pre {
-  margin: 0;
-  padding: 1rem;
-  font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
-  font-size: 0.73rem;
-  line-height: 1.55;
-  color: #a5f3fc;
-  overflow-x: auto;
-  max-height: 290px;
-  background: transparent;
-}
-
-/* ==========================================================================
-   FEATURE 3: ISRO 6-DATABASE MISSION AUTOMATION HUB
-   ========================================================================== */
-.databases-section {
-  padding: 5.5rem 0;
-}
-
-.db-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1.5rem;
-}
-@media(max-width: 1024px) {
-  .db-grid { grid-template-columns: repeat(2, 1fr); }
-}
-@media(max-width: 640px) {
-  .db-grid { grid-template-columns: 1fr; }
-}
-
-.db-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 18px;
-  padding: 1.85rem;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 1.25rem;
-  transition: all 0.25s ease;
-  position: relative;
-  overflow: hidden;
-}
-.db-card:hover {
-  border-color: rgba(0, 229, 255, 0.45);
-  transform: translateY(-4px);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), 0 0 25px rgba(0, 229, 255, 0.1);
-}
-
-.db-card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.db-pill {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 800;
-  padding: 3px 8px;
-  border-radius: 6px;
-  text-transform: uppercase;
-}
-.db-pill-private { background: rgba(244, 63, 94, 0.12); color: var(--accent-rose); border: 1px solid rgba(244, 63, 94, 0.3); }
-.db-pill-public { background: rgba(0, 229, 255, 0.12); color: var(--accent-cyan); border: 1px solid rgba(0, 229, 255, 0.3); }
-.db-pill-kms { background: rgba(245, 158, 11, 0.12); color: var(--accent-amber); border: 1px solid rgba(245, 158, 11, 0.3); }
-
-.db-card h3 {
-  font-size: 1.25rem;
-  font-weight: 800;
-  font-family: var(--font-display);
-  color: #fff;
-  margin-top: 0.5rem;
-}
-.db-card p {
-  font-size: 0.92rem;
-  color: var(--text-muted);
-  line-height: 1.55;
-}
-
-.db-field-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 0.5rem;
-}
-.db-tag {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  padding: 2px 7px;
-  background: var(--bg-surface-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: 5px;
-  color: var(--text-faint);
-}
-
-.db-card-footer {
-  border-top: 1px solid var(--border-subtle);
-  padding-top: 1rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.db-link {
-  color: var(--accent-cyan);
-  font-size: 0.85rem;
-  font-weight: 700;
-  text-decoration: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  transition: gap 0.2s;
-}
-.db-link:hover { gap: 10px; }
-
-/* ==========================================================================
-   FEATURE 5: ZERO-TRUST BENCHMARK MATRIX
-   ========================================================================== */
-.matrix-section {
-  padding: 5.5rem 0;
-}
-
-.table-wrapper {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 18px;
-  overflow: hidden;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
-}
-
-.benchmark-table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-}
-.benchmark-table th {
-  background: #070d1c;
-  padding: 1.1rem 1.5rem;
-  font-family: var(--font-display);
-  font-size: 0.88rem;
-  font-weight: 800;
-  color: #fff;
-  border-bottom: 1px solid var(--border-subtle);
-}
-.benchmark-table td {
-  padding: 1.1rem 1.5rem;
-  font-size: 0.92rem;
-  border-bottom: 1px solid var(--border-subtle);
-  color: var(--text-muted);
-}
-.benchmark-table tr:hover td {
-  background: rgba(255, 255, 255, 0.015);
-}
-.benchmark-table tr:last-child td {
-  border-bottom: none;
-}
-
-.highlight-col {
-  background: rgba(0, 229, 255, 0.035);
-  font-weight: 700;
-  color: #fff !important;
-}
-.highlight-header {
-  background: rgba(0, 229, 255, 0.1) !important;
-  color: var(--accent-cyan) !important;
-}
-
-/* Call to Action Footer Banner */
-.cta-banner {
-  padding: 6rem 0;
-  text-align: center;
-}
-.cta-box {
-  background: linear-gradient(180deg, var(--bg-surface) 0%, #060b18 100%);
-  border: 1.5px solid var(--border-glow);
-  border-radius: 24px;
-  padding: 4.5rem 2rem;
-  max-width: 64rem;
-  margin: 0 auto;
-  box-shadow: 0 0 70px rgba(0, 229, 255, 0.12);
-}
-.cta-box h2 {
-  font-family: var(--font-display);
-  font-size: clamp(2.2rem, 4vw, 3.2rem);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  margin-bottom: 1.2rem;
-  color: #fff;
-}
-.cta-box p {
-  font-size: 1.2rem;
-  color: var(--text-muted);
-  max-width: 44rem;
-  margin: 0 auto 2.5rem auto;
-  line-height: 1.65;
-}
-.cta-buttons {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1.25rem;
-  flex-wrap: wrap;
-}
-
-/* Footer */
-footer {
-  border-top: 1px solid var(--border-subtle);
-  padding: 3rem 2rem;
-  font-size: 0.9rem;
-  color: var(--text-faint);
-  background: #02050e;
-}
-.footer-inner {
-  max-width: 82rem;
-  margin: 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 1.5rem;
-}
-.footer-links {
-  display: flex;
-  align-items: center;
-  gap: 2rem;
-  flex-wrap: wrap;
-}
-.footer-links a {
-  color: var(--text-muted);
-  text-decoration: none;
-  font-weight: 600;
-  transition: color 0.2s ease;
-}
-.footer-links a:hover {
-  color: var(--accent-cyan);
-}
-
-/* ==========================================================================
-   FEATURE 6: 4-LAYER DEFENSE & PRIVACY BUDGET ENHANCEMENTS
-   ========================================================================== */
-.defense-section {
-  padding: 6rem 0;
-  position: relative;
-}
-.defense-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 1.5rem;
-  margin-top: 2.5rem;
-}
-@media (max-width: 1080px) { .defense-grid { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 640px) { .defense-grid { grid-template-columns: 1fr; } }
-.defense-card {
-  background: linear-gradient(160deg, rgba(16, 24, 46, 0.85) 0%, rgba(9, 14, 28, 0.95) 100%);
-  border: 1px solid rgba(0, 229, 255, 0.18);
-  border-radius: 18px;
-  padding: 1.75rem;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-  position: relative;
-  overflow: hidden;
-  backdrop-filter: blur(16px);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
-}
-.defense-card::before {
-  content: '';
-  position: absolute;
-  top: 0; left: 0; right: 0; height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(0, 229, 255, 0.6), transparent);
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-.defense-card:hover {
-  border-color: var(--accent-cyan);
-  transform: translateY(-6px);
-  box-shadow: 0 20px 45px rgba(0, 229, 255, 0.18), 0 0 30px rgba(0, 229, 255, 0.1);
-}
-.defense-card:hover::before {
-  opacity: 1;
-}
-.defense-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 1.1rem;
-}
-.defense-layer-badge {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 800;
-  padding: 4px 10px;
-  border-radius: 6px;
-  letter-spacing: 0.5px;
-}
-.badge-layer0 { background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); }
-.badge-layer1 { background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.35); }
-.badge-layer2 { background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.35); }
-.badge-layer3 { background: rgba(139, 92, 246, 0.15); color: #a78bfa; border: 1px solid rgba(139, 92, 246, 0.35); }
-.defense-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  font-size: 19px;
-  transition: transform 0.3s ease;
-}
-.defense-card:hover .defense-icon {
-  transform: scale(1.1);
-}
-.defense-title {
-  font-family: var(--font-display);
-  font-size: 1.18rem;
-  font-weight: 800;
-  color: #fff;
-  margin-bottom: 0.5rem;
-  letter-spacing: -0.3px;
-}
-.defense-desc {
-  font-size: 0.88rem;
-  color: #94a3b8;
-  line-height: 1.6;
-  margin-bottom: 1.2rem;
-}
-.tech-pills-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 1.1rem;
-}
-.tech-pill {
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  font-weight: 600;
-  padding: 3px 8px;
-  border-radius: 5px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  color: #94a3b8;
-}
-.tech-pill.cyan { background: rgba(0, 229, 255, 0.09); border-color: rgba(0, 229, 255, 0.28); color: #67e8f9; }
-.tech-pill.green { background: rgba(16, 185, 129, 0.09); border-color: rgba(16, 185, 129, 0.28); color: #6ee7b7; }
-.tech-pill.amber { background: rgba(245, 158, 11, 0.09); border-color: rgba(245, 158, 11, 0.28); color: #fcd34d; }
-.tech-pill.purple { background: rgba(139, 92, 246, 0.09); border-color: rgba(139, 92, 246, 0.28); color: #c4b5fd; }
-
-.defense-meta {
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  color: var(--accent-cyan);
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  padding-top: 0.9rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-/* Privacy Budget Section */
-.budget-section {
-  padding: 6rem 0;
-  position: relative;
-}
-.budget-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 1.5rem;
-  margin-top: 2.5rem;
-}
-@media (max-width: 1080px) { .budget-grid { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 640px) { .budget-grid { grid-template-columns: 1fr; } }
-.budget-card {
-  background: linear-gradient(160deg, rgba(16, 24, 46, 0.85) 0%, rgba(9, 14, 28, 0.95) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 18px;
-  padding: 1.75rem;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-  position: relative;
-  overflow: hidden;
-  backdrop-filter: blur(16px);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
-}
-.budget-card::before {
-  content: '';
-  position: absolute;
-  top: 0; left: 0; right: 0; height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(16, 185, 129, 0.6), transparent);
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-.budget-card:hover {
-  transform: translateY(-6px);
-}
-.budget-card:hover::before {
-  opacity: 1;
-}
-.budget-card.tier-0 {
-  border-color: rgba(16, 185, 129, 0.45);
-  background: linear-gradient(160deg, rgba(16, 185, 129, 0.08) 0%, rgba(9, 14, 28, 0.95) 100%);
-  box-shadow: 0 10px 30px rgba(0,0,0,0.4), inset 0 0 25px rgba(16, 185, 129, 0.06);
-}
-.budget-card.tier-0:hover {
-  border-color: #10b981;
-  box-shadow: 0 20px 45px rgba(16, 185, 129, 0.22), 0 0 35px rgba(16, 185, 129, 0.15);
-}
-.budget-card.tier-1:hover {
-  border-color: var(--accent-cyan);
-  box-shadow: 0 20px 45px rgba(0, 229, 255, 0.2), 0 0 35px rgba(0, 229, 255, 0.12);
-}
-.budget-card.tier-2:hover {
-  border-color: #818cf8;
-  box-shadow: 0 20px 45px rgba(129, 140, 248, 0.2), 0 0 35px rgba(129, 140, 248, 0.12);
-}
-.budget-card.tier-3 {
-  border-color: rgba(139, 92, 246, 0.35);
-  background: linear-gradient(160deg, rgba(139, 92, 246, 0.06) 0%, rgba(9, 14, 28, 0.95) 100%);
-}
-.budget-card.tier-3:hover {
-  border-color: #c084fc;
-  box-shadow: 0 20px 45px rgba(168, 85, 247, 0.22), 0 0 35px rgba(168, 85, 247, 0.15);
-}
-
-.budget-tier-num {
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-  color: var(--accent-emerald);
-  margin-bottom: 0.45rem;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.pulse-indicator {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-  box-shadow: 0 0 8px currentColor;
-  animation: pulse-live 2s infinite ease-in-out;
-}
-.budget-title {
-  font-family: var(--font-display);
-  font-size: 1.18rem;
-  font-weight: 800;
-  color: #fff;
-  margin-bottom: 0.5rem;
-  letter-spacing: -0.3px;
-}
-.budget-desc {
-  font-size: 0.88rem;
-  color: #94a3b8;
-  line-height: 1.6;
-  margin-bottom: 1.2rem;
-}
-.budget-stats {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  padding-top: 0.9rem;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-}
-.budget-stat-row {
-  display: flex;
-  justify-content: space-between;
-  color: var(--text-faint);
-}
-.budget-stat-row strong { color: #fff; }
-
-/* Interactive Budget Flight Console */
-.budget-simulator {
-  margin-top: 3rem;
-  background: linear-gradient(180deg, rgba(14, 21, 38, 0.9) 0%, rgba(8, 12, 24, 0.98) 100%);
-  border: 1px solid rgba(0, 229, 255, 0.25);
-  border-radius: 20px;
-  padding: 2.2rem;
-  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6), inset 0 0 40px rgba(0, 229, 255, 0.03);
-  backdrop-filter: blur(20px);
-}
-.simulator-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-}
-.simulator-title {
-  font-family: var(--font-display);
-  font-size: 1.2rem;
-  font-weight: 800;
-  color: #fff;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.simulator-tabs {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.sim-tab-btn {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-  font-weight: 700;
-  padding: 8px 14px;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: all 0.25s ease;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.sim-tab-btn:hover {
-  background: rgba(0, 229, 255, 0.1);
-  border-color: rgba(0, 229, 255, 0.4);
-  color: #fff;
-}
-.sim-tab-btn.active {
-  background: rgba(16, 185, 129, 0.16);
-  border-color: var(--accent-emerald);
-  color: #6ee7b7;
-  box-shadow: 0 0 16px rgba(16, 185, 129, 0.3);
-}
-.simulator-body {
-  display: grid;
-  grid-template-columns: 1fr 1.2fr;
-  gap: 1.5rem;
-}
-@media (max-width: 960px) { .simulator-body { grid-template-columns: 1fr; } }
-.sim-metrics-box {
-  background: rgba(4, 7, 18, 0.75);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 14px;
-  padding: 1.5rem;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 1.2rem;
-}
-.sim-gauge-bar {
-  background: rgba(255, 255, 255, 0.06);
-  border-radius: 8px;
-  height: 10px;
-  overflow: hidden;
-  margin-top: 6px;
-  position: relative;
-}
-.sim-gauge-fill {
-  height: 100%;
-  width: 0%;
-  background: linear-gradient(90deg, #10b981, #00e5ff);
-  transition: width 0.4s ease, background 0.4s ease;
-}
-.sim-wire-box {
-  background: #030712;
-  border: 1px solid rgba(0, 229, 255, 0.2);
-  border-radius: 14px;
-  padding: 1.2rem;
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  color: #94a3b8;
-  overflow-x: auto;
-  max-height: 280px;
-  display: flex;
-  flex-direction: column;
-}
-.sim-wire-header {
-  display: flex;
-  justify-content: space-between;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  padding-bottom: 8px;
-  margin-bottom: 10px;
-  font-size: 0.72rem;
-  color: var(--accent-cyan);
-}
-
-/* ==========================================================================
-   COMPREHENSIVE MOBILE RESPONSIVE OPTIMIZATIONS
-   ========================================================================== */
-@media (max-width: 768px) {
-  /* Container & Spacing */
-  .container {
-    padding: 0 1.25rem;
-  }
-  
-  /* Section Typography */
-  .section-header {
-    margin-bottom: 2rem;
-  }
-  .section-title {
-    font-size: clamp(1.55rem, 5.5vw, 2.1rem);
-  }
-  .section-desc {
-    font-size: 0.95rem;
-    line-height: 1.6;
-  }
-
-  /* Dual-Lens Security Inspector */
-  .inspector-section {
-    padding: 2.75rem 0;
-  }
-  .inspector-container {
-    border-radius: 14px;
-  }
-  .inspector-topbar {
-    padding: 10px 12px;
-    gap: 8px;
-  }
-  .inspector-views {
-    width: 100%;
-    justify-content: space-between;
-  }
-  .inspector-view-btn {
-    flex: 1;
-    justify-content: center;
-    padding: 6px 4px;
-    font-size: 0.72rem;
-  }
-  .pane {
-    padding: 1.25rem 1rem;
-    gap: 1rem;
-  }
-  .mock-avatar-row {
-    gap: 12px;
-  }
-  .mock-avatar-box {
-    width: 52px;
-    height: 52px;
-    flex-shrink: 0;
-  }
-  .mock-fields-grid {
-    grid-template-columns: 1fr;
-    gap: 0.75rem;
-  }
-
-  /* 4-Layer Defense Grid & Budget */
-  .defense-section, .budget-section {
-    padding: 2.75rem 0;
-  }
-  .defense-grid, .budget-grid {
-    grid-template-columns: 1fr;
-    gap: 1rem;
-    margin-top: 1.5rem;
-  }
-  .defense-card, .budget-card {
-    padding: 1.25rem;
-    border-radius: 14px;
-  }
-
-  /* 8-Stage Autonomous Loop */
-  .loop-section {
-    padding: 2.75rem 0;
-  }
-  .stages-grid {
-    grid-template-columns: 1fr;
-    gap: 0.85rem;
-  }
-  .stage-card {
-    padding: 1.15rem;
-    border-radius: 12px;
-  }
-  .stage-detail-box {
-    padding: 1.25rem 1rem;
-    flex-direction: column;
-    gap: 1rem;
-  }
-
-  /* 6 Databases */
-  .databases-section {
-    padding: 2.75rem 0;
-  }
-  .db-grid {
-    grid-template-columns: 1fr;
-    gap: 1rem;
-  }
-  .db-card {
-    padding: 1.25rem;
-    border-radius: 14px;
-  }
-
-  /* Zero-Trust Benchmark Matrix */
-  .matrix-section {
-    padding: 2.75rem 0;
-  }
-  .table-wrapper {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    border-radius: 14px;
-  }
-  .benchmark-table {
-    min-width: 580px;
-    font-size: 0.8rem;
-  }
-  .benchmark-table th, .benchmark-table td {
-    padding: 0.85rem 1rem;
-  }
-
-  /* Call to Action Banner */
-  .cta-banner {
-    padding: 2.75rem 0;
-  }
-  .cta-box {
-    padding: 2.25rem 1.25rem;
-    border-radius: 18px;
-  }
-  .cta-box h2 {
-    font-size: clamp(1.65rem, 5vw, 2.2rem);
-  }
-  .cta-box p {
-    font-size: 0.98rem;
-    margin-bottom: 1.75rem;
-  }
-  .cta-buttons {
-    flex-direction: column;
-    width: 100%;
-    gap: 0.75rem;
-  }
-  .cta-buttons .btn {
-    width: 100%;
-    max-width: 360px;
-    justify-content: center;
-  }
-
-  /* Footer */
-  footer {
-    padding: 2.25rem 1rem;
-  }
-  .footer-inner {
-    flex-direction: column;
-    text-align: center;
-    gap: 1.25rem;
-  }
-  .footer-links {
-    justify-content: center;
-    gap: 1.25rem;
-  }
-}
-
-@media (max-width: 480px) {
-  .container {
-    padding: 0 0.85rem;
-  }
-}
-
-/* Audit Certificate Section */
-.audit-cert-section {
-  padding: 4rem 0;
-}
-.audit-card {
-  background: linear-gradient(160deg, rgba(16, 24, 46, 0.85) 0%, rgba(9, 14, 28, 0.95) 100%);
-  border: 1px solid rgba(0, 229, 255, 0.22);
-  border-radius: 20px;
-  padding: 2rem;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
-}
-.audit-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
-  gap: 2rem;
-  align-items: stretch;
-}
-.audit-form-pane {
-  background: rgba(4, 7, 18, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 14px;
-  padding: 1.5rem;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 1.25rem;
-}
-.audit-pane-header {
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--accent-cyan);
-  padding-bottom: 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.audit-field-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.audit-field-group label {
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-  color: var(--text-faint);
-  text-transform: uppercase;
-}
-.audit-input {
-  max-width: 100%;
-  min-width: 0;
-  background: #080e1c;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 8px;
-  color: #fff;
-  font-family: var(--font-mono);
-  font-size: 0.88rem;
-  padding: 10px 14px;
-  outline: none;
-  transition: all 0.2s ease;
-  min-height: 44px;
-}
-.audit-input:focus {
-  border-color: var(--accent-cyan);
-  box-shadow: 0 0 12px rgba(0, 229, 255, 0.25);
-}
-.audit-cert-box {
-  background: #03060f;
-  border: 1.5px solid rgba(16, 185, 129, 0.35);
-  border-radius: 14px;
-  padding: 1.75rem;
-  box-shadow: 0 0 35px rgba(16, 185, 129, 0.12);
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-}
-.cert-header {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-.cert-badge {
-  width: 46px;
-  height: 46px;
-  border-radius: 12px;
-  background: rgba(16, 185, 129, 0.15);
-  border: 1px solid rgba(16, 185, 129, 0.4);
-  color: var(--accent-emerald);
-  display: grid;
-  place-items: center;
-  font-size: 1.35rem;
-  flex-shrink: 0;
-}
-.cert-title {
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 1.05rem;
-  letter-spacing: -0.01em;
-  color: #fff;
-}
-.cert-subtitle {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  color: var(--accent-emerald);
-}
-.cert-meta-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 12px;
-}
-.cert-meta-item {
-  overflow-wrap: anywhere;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 8px;
-  padding: 10px 12px;
-}
-.meta-lbl {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: 0.65rem;
-  color: var(--text-faint);
-  margin-bottom: 3px;
-}
-.meta-val {
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: #fff;
-}
-.cert-hash-box {
-  background: #080e1c;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-  padding: 12px;
-}
-.hash-lbl {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  color: var(--accent-cyan);
-  margin-bottom: 6px;
-}
-.hash-code {
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  color: #a5f3fc;
-  word-break: break-all;
-  display: block;
-  line-height: 1.4;
-}
-.cert-actions {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-/* Install Section */
-.install-section {
-  padding: 4rem 0;
-}
-.install-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 1.5rem;
-  margin-top: 2rem;
-}
-.install-card {
-  background: linear-gradient(160deg, rgba(16, 24, 46, 0.85) 0%, rgba(9, 14, 28, 0.95) 100%);
-  border: 1px solid var(--border-subtle);
-  border-radius: 18px;
-  padding: 2rem;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 1.25rem;
-  transition: all 0.25s ease;
-}
-.install-card:hover {
-  border-color: rgba(0, 229, 255, 0.35);
-  transform: translateY(-3px);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
-}
-.install-card-icon {
-  font-size: 2.2rem;
-}
-.install-card h3 {
-  font-size: 1.35rem;
-  font-weight: 700;
-  margin: 0;
-}
-.install-card p {
-  color: var(--text-muted);
-  font-size: 0.92rem;
-  line-height: 1.55;
-  margin: 0;
-}
-.install-package-info {
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-  padding: 10px 14px;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: #94a3b8;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 5px 10px;
-  overflow-wrap: anywhere;
-}
-.install-package-info code {
-  color: var(--accent-cyan);
-}
-.install-steps-box {
-  margin-top: 2rem;
-  background: #080e1c;
-  border: 1px solid var(--border-subtle);
-  border-radius: 16px;
-  padding: 1.75rem;
-}
-.steps-header {
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--accent-cyan);
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  margin-bottom: 1.25rem;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.steps-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1.5rem;
-}
-.step-card {
-  position: relative;
-  padding-left: 48px;
-}
-.step-num {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: rgba(0, 229, 255, 0.15);
-  border: 1px solid rgba(0, 229, 255, 0.4);
-  color: var(--accent-cyan);
-  font-family: var(--font-mono);
-  font-weight: 800;
-  font-size: 0.92rem;
-  display: grid;
-  place-items: center;
-}
-.step-card h4 {
-  font-size: 1rem;
-  font-weight: 700;
-  margin-bottom: 6px;
-}
-.step-card p {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  line-height: 1.5;
-  margin: 0;
-}
-@media (max-width: 960px) {
-  .audit-grid { grid-template-columns: minmax(0, 1fr); }
-  .install-grid { grid-template-columns: minmax(0, 1fr); }
-  .steps-grid { grid-template-columns: 1fr; gap: 1.25rem; }
-}
-@media (max-width: 580px) {
-  .cert-meta-grid { grid-template-columns: minmax(0, 1fr); }
-  .audit-card { padding: 1.25rem; }
-  .audit-form-pane, .audit-cert-box { padding: 1.25rem; }
-}
-</style>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/site.css">
 <script defer src="assets/prompt-scrubber.js"></script>
 <script defer src="assets/site.js"></script>
@@ -1800,7 +21,7 @@ footer {
 <header class="vv-header" id="top">
   <div class="vv-shell vv-header-inner">
     <a class="vv-brand" href="#top">
-      <img src="assets/icon32.png" width="34" height="34" alt="">
+      <img src="assets/icon32.png" width="32" height="32" alt="">
       <span>VisionVault</span>
     </a>
     <button type="button" class="vv-menu" id="site-menu" aria-expanded="false" aria-controls="site-navigation" hidden>
@@ -1809,10 +30,16 @@ footer {
     <nav class="vv-navigation" id="site-navigation" aria-label="Main navigation">
       <div class="vv-nav-links">
         <a href="#lab">Redaction lab</a>
+        <a href="#architecture">Architecture</a>
         <a href="#video-demo">Walkthrough</a>
-        <a href="#demo-portals">Demo portals</a>
+        <a href="#capabilities">Capabilities</a>
+        <a href="#demo-portals">Portals</a>
       </div>
       <div class="vv-nav-actions">
+        <button type="button" class="vv-theme-btn" id="theme-toggle" aria-label="Switch color theme" title="Toggle dark / light theme">
+          <span class="vv-theme-dot" aria-hidden="true"></span>
+          <span id="theme-label">Dark</span>
+        </button>
         <a href="https://github.com/NateshKannaR/VisionVault" class="vv-nav-source">GitHub <span aria-hidden="true" class="vv-arrow external"></span></a>
         <a href="#install" class="vv-button vv-button-primary vv-button-small">Get extension</a>
       </div>
@@ -1824,15 +51,15 @@ footer {
 <section class="vv-front" aria-labelledby="front-title">
   <div class="vv-shell vv-front-inner">
     <div class="vv-intro">
-      <p class="vv-eyebrow"><span class="vv-indicator" aria-hidden="true"></span> Browser privacy workspace</p>
-      <h1 id="front-title">Scan your tab.<br><span>Mask sensitive data.</span></h1>
-      <p class="vv-intro-text">Scan pages locally, review the masked preview, and control which browser actions run.</p>
+      <p class="vv-eyebrow"><span class="vv-indicator" aria-hidden="true"></span> Local-first AI privacy platform</p>
+      <h1 id="front-title">Keep raw data on-device.<br><span>Automate with proof.</span></h1>
+      <p class="vv-intro-text">Hybrid DOM, ONNX face, OCR, and checksum detection with AES-256-GCM vault isolation, policy enforcement, and reviewed browser actions.</p>
       <div class="vv-front-actions">
         <a href="#install" class="vv-button vv-button-primary">Install VisionVault <span class="vv-arrow" aria-hidden="true"></span></a>
         <a href="#video-demo" class="vv-button vv-button-secondary"><span class="vv-play" aria-hidden="true"></span> Watch walkthrough</a>
       </div>
       <div class="vv-portal-shortcuts">
-        <span>Try a demo</span>
+        <span>Fictional demo portals</span>
         <a href="employee-portal.html">Employee portal <span class="vv-arrow external" aria-hidden="true"></span></a>
         <a href="hr-portal.html">HR portal <span class="vv-arrow external" aria-hidden="true"></span></a>
       </div>
@@ -1844,7 +71,7 @@ footer {
           <span class="vv-lab-icon" aria-hidden="true"></span>
           <h2 id="lab-title">Redaction lab</h2>
         </div>
-        <span class="vv-local"><span class="vv-indicator" aria-hidden="true"></span> Runs locally</span>
+        <span class="vv-local"><span class="vv-indicator" aria-hidden="true"></span> Runs locally · 0 uploads</span>
       </div>
       <div class="vv-lab-body">
         <div class="vv-samples" role="group" aria-label="Load sample text">
@@ -1852,6 +79,18 @@ footer {
           <button type="button" data-example="support" aria-pressed="true">Support ticket</button>
           <button type="button" data-example="config" aria-pressed="false">Config file</button>
           <button type="button" data-example="form" aria-pressed="false">Contact form</button>
+          <button type="button" data-example="indian" aria-pressed="false">Indian IDs</button>
+          <button type="button" data-example="secrets" aria-pressed="false">API keys</button>
+        </div>
+        <div class="vv-lab-controls">
+          <label class="vv-toggle">
+            <input type="checkbox" id="lab-permanent">
+            <span>Permanent <code>[REDACTED]</code></span>
+          </label>
+          <label class="vv-custom-rule">
+            <span>Custom term</span>
+            <input type="text" id="lab-custom-term" maxlength="60" placeholder="e.g. PROJECT-FALCON" autocomplete="off" spellcheck="false">
+          </label>
         </div>
         <div class="vv-editors">
           <div class="vv-editor">
@@ -1869,9 +108,15 @@ footer {
             <pre id="preview" aria-labelledby="output-label" tabindex="0"></pre>
           </div>
         </div>
+        <div class="vv-lab-metrics" id="lab-metrics" hidden>
+          <span>Latency: <strong id="metric-ms">—</strong></span>
+          <span>Input: <strong id="metric-in">—</strong></span>
+          <span>Sanitized: <strong id="metric-out">—</strong></span>
+        </div>
+        <p class="vv-injection-alert" id="lab-injection" role="alert" hidden></p>
         <ul class="vv-findings" id="lab-findings" aria-label="Detected categories" hidden></ul>
         <div class="vv-lab-footer">
-          <p id="lab-note">Only the text in this editor is scanned. Review the output before sharing.</p>
+          <p id="lab-note">Only the text in this editor is scanned in browser memory. Review output before sharing.</p>
           <button class="vv-button vv-button-secondary vv-button-small" id="copy" type="button" disabled>Copy output</button>
         </div>
         <p class="vv-lab-status" id="lab-status" role="status" hidden></p>
@@ -1881,13 +126,87 @@ footer {
   </div>
 </section>
 
+<section class="vv-arch vv-shell" id="architecture" aria-labelledby="arch-title">
+  <div class="vv-section-heading">
+    <div>
+      <p class="vv-eyebrow">Privacy architecture</p>
+      <h2 id="arch-title">Local inspection before any remote call.</h2>
+    </div>
+    <p>Illustrative data flow showing the trust boundary enforced between your browser tab and optional AI providers. Not live telemetry.</p>
+  </div>
+  <div class="vv-arch-card">
+    <div class="vv-arch-caption">
+      <span class="vv-badge-illustrative">Illustrative visualization</span>
+      <span>Vault values never leave local memory during planning</span>
+    </div>
+    <svg class="vv-arch-svg" viewBox="0 0 960 220" role="img" aria-label="Illustrative diagram: Browser tab enters local detection, passes through encrypted vault boundary and policy gate, and sends only sanitized tokens to an optional AI provider.">
+      <defs>
+        <linearGradient id="vvBoundaryGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.16"/>
+          <stop offset="100%" stop-color="#10b981" stop-opacity="0.10"/>
+        </linearGradient>
+      </defs>
+      <rect x="14" y="16" width="668" height="188" rx="16" fill="url(#vvBoundaryGrad)" stroke="#22d3ee" stroke-opacity="0.45" stroke-dasharray="6 5"/>
+      <text x="32" y="40" class="vv-svg-zone">ON-DEVICE TRUST BOUNDARY (LOCAL BROWSER)</text>
+
+      <rect x="34" y="68" width="132" height="96" rx="10" class="vv-svg-node"/>
+      <text x="100" y="102" text-anchor="middle" class="vv-svg-title">Browser Tab</text>
+      <text x="100" y="122" text-anchor="middle" class="vv-svg-sub">DOM · Inputs</text>
+      <text x="100" y="138" text-anchor="middle" class="vv-svg-sub">Images · PDFs</text>
+
+      <rect x="202" y="68" width="148" height="96" rx="10" class="vv-svg-node vv-svg-accent-cyan"/>
+      <text x="276" y="102" text-anchor="middle" class="vv-svg-title">Local Detectors</text>
+      <text x="276" y="122" text-anchor="middle" class="vv-svg-sub">UltraFace · OCR</text>
+      <text x="276" y="138" text-anchor="middle" class="vv-svg-sub">Verhoeff · Luhn</text>
+
+      <rect x="386" y="68" width="132" height="96" rx="10" class="vv-svg-node vv-svg-accent-violet"/>
+      <text x="452" y="102" text-anchor="middle" class="vv-svg-title">Vault &amp; Tokens</text>
+      <text x="452" y="122" text-anchor="middle" class="vv-svg-sub">AES-256-GCM</text>
+      <text x="452" y="138" text-anchor="middle" class="vv-svg-sub">PBKDF2 310k</text>
+
+      <rect x="554" y="68" width="108" height="96" rx="10" class="vv-svg-node vv-svg-accent-emerald"/>
+      <text x="608" y="102" text-anchor="middle" class="vv-svg-title">Policy Gate</text>
+      <text x="608" y="122" text-anchor="middle" class="vv-svg-sub">Allow/Block</text>
+      <text x="608" y="138" text-anchor="middle" class="vv-svg-sub">User Review</text>
+
+      <rect x="742" y="68" width="194" height="96" rx="10" class="vv-svg-node vv-svg-remote"/>
+      <text x="839" y="100" text-anchor="middle" class="vv-svg-title">AI Provider (Optional)</text>
+      <text x="839" y="120" text-anchor="middle" class="vv-svg-sub">Ollama · OpenRouter</text>
+      <text x="839" y="136" text-anchor="middle" class="vv-svg-sub">Gemini · OpenAI-compat</text>
+
+      <line x1="166" y1="116" x2="202" y2="116" class="vv-svg-flow"/>
+      <line x1="350" y1="116" x2="386" y2="116" class="vv-svg-flow"/>
+      <line x1="518" y1="116" x2="554" y2="116" class="vv-svg-flow"/>
+      <line x1="662" y1="116" x2="742" y2="116" class="vv-svg-flow vv-svg-flow-out"/>
+      <text x="702" y="104" text-anchor="middle" class="vv-svg-edge">tokens only</text>
+      <circle cx="166" cy="116" r="4" class="vv-svg-dot vv-dot-1"/>
+      <circle cx="350" cy="116" r="4" class="vv-svg-dot vv-dot-2"/>
+      <circle cx="662" cy="116" r="4" class="vv-svg-dot vv-dot-3"/>
+    </svg>
+    <div class="vv-mode-strip">
+      <div class="vv-mode-item">
+        <strong>Offline mode</strong>
+        <span>Deterministic rules and local detection only. Zero planner requests leave the browser.</span>
+      </div>
+      <div class="vv-mode-item">
+        <strong>Hybrid mode</strong>
+        <span>Local masking and policy gating before sanitized context reaches a configured provider.</span>
+      </div>
+      <div class="vv-mode-item">
+        <strong>Strict AI mode</strong>
+        <span>Requires a usable configured provider response. No silent fallback to rules.</span>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section class="vv-video vv-shell" id="video-demo" aria-labelledby="video-title">
   <div class="vv-section-heading">
     <div>
       <p class="vv-eyebrow">Product walkthrough</p>
       <h2 id="video-title">See VisionVault in action.</h2>
     </div>
-    <p>Follow a sample mission workflow from local redaction to form entry in the demo portal.</p>
+    <p>Follow a sample mission workflow from local redaction to form entry in the fictional demo portal.</p>
   </div>
   <div class="vv-video-layout">
     <div class="vv-video-player">
@@ -1919,53 +238,117 @@ footer {
 </section>
 
 <section class="vv-explore vv-shell" id="pipeline" aria-labelledby="checks-title">
-  <div>
-    <h2 id="checks-title">Check the local scrubber</h2>
-    <p>Test synthetic text in this browser. No provider request is made. This check covers only the listed examples.</p>
-    <div id="stagesGrid" class="vv-actions">
-      <button type="button" class="vv-button vv-button-secondary" data-stage="1" aria-pressed="false">Contact details</button>
-      <button type="button" class="vv-button vv-button-secondary" data-stage="2" aria-pressed="false">Bank and tax IDs</button>
-      <button type="button" class="vv-button vv-button-secondary" data-stage="3" aria-pressed="false">Secrets</button>
+  <div class="vv-check-panel">
+    <div>
+      <p class="vv-eyebrow">Reproducible local check</p>
+      <h2 id="checks-title">Check the local scrubber</h2>
+      <p>Test synthetic text in this browser. No provider request is made. This check covers only the listed examples.</p>
+      <div id="stagesGrid" class="vv-actions">
+        <button type="button" class="vv-button vv-button-secondary" data-stage="1" aria-pressed="false">Contact details</button>
+        <button type="button" class="vv-button vv-button-secondary" data-stage="2" aria-pressed="false">Bank and tax IDs</button>
+        <button type="button" class="vv-button vv-button-secondary" data-stage="3" aria-pressed="false">Secrets</button>
+      </div>
+      <p id="check-result" role="status">Select a test to measure local processing time and serialized text size.</p>
+      <button type="button" class="vv-button vv-button-primary" id="evidence" disabled>Download test evidence</button>
+      <p class="vv-check-note">UI model inference is unavailable on this static page. For live tab scans and network inspection, open Privacy in the browser extension.</p>
     </div>
-    <p id="check-result" role="status">Select a test to measure local processing time and serialized text size.</p>
-    <button type="button" class="vv-button vv-button-primary" id="evidence" disabled>Download test evidence</button>
-    <p>UI model inference unavailable here. No trained UI detector is bundled with this page. For live scan and network activity, open Privacy in the extension.</p>
+    <div class="vv-doc-quick">
+      <h3>Quick local file check</h3>
+      <p>Select a UTF-8 <code>.txt</code>, <code>.csv</code>, <code>.json</code>, <code>.md</code>, or source-code file to redact in browser memory.</p>
+      <input type="file" id="doc-quick-input" accept=".txt,.csv,.json,.md,.log,.env,.js,.ts,.py,.yaml,.yml,.xml" aria-label="Select local text file to redact">
+      <p id="doc-quick-status" role="status">No file loaded.</p>
+      <button type="button" class="vv-button vv-button-secondary vv-button-small" id="doc-quick-download" disabled>Download sanitized copy</button>
+    </div>
   </div>
 </section>
-<section class="install-section container" id="install">
-  <div class="section-header">
-    <div class="section-tag"><i class="fa-solid fa-download"></i> Browser packages</div>
-    <h2 class="section-title">Install the browser extension</h2>
-    <p class="section-desc">Download the package for your browser. On-device features are available without a planning server.</p>
+
+<section class="vv-explore vv-shell" id="capabilities" aria-labelledby="cap-title">
+  <div class="vv-section-heading">
+    <div>
+      <p class="vv-eyebrow">Status &amp; compatibility</p>
+      <h2 id="cap-title">Transparent feature matrix.</h2>
+    </div>
+    <p>Every capability reports its honest runtime scope. Unverified environments are clearly marked.</p>
+  </div>
+  <div class="vv-table-wrap">
+    <table class="vv-table">
+      <thead>
+        <tr>
+          <th>Surface</th>
+          <th>Implementation</th>
+          <th>Verification scope</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Prompt &amp; secret scrubbing</td>
+          <td>Indic normalization, Verhoeff / Luhn / Mod-97 checksums, overlap resolution, custom rules</td>
+          <td><span class="vv-status-pill vv-pill-pass">Unit tested</span></td>
+        </tr>
+        <tr>
+          <td>Document redaction</td>
+          <td>Text-layer PDF extraction, metadata stripping, clean PDF export, strict rejection of encrypted/binary files</td>
+          <td><span class="vv-status-pill vv-pill-partial">Text PDFs · No OCR rasterizer</span></td>
+        </tr>
+        <tr>
+          <td>Encrypted vault</td>
+          <td>AES-256-GCM, PBKDF2-HMAC-SHA256 (310,000 iterations), CSPRNG fail-closed, auto-lock</td>
+          <td><span class="vv-status-pill vv-pill-pass">Unit tested</span></td>
+        </tr>
+        <tr>
+          <td>AI orchestration</td>
+          <td>Ollama, OpenRouter, Gemini, OpenAI-compatible self-hosted endpoints, strict mode, circuit breaker</td>
+          <td><span class="vv-status-pill vv-pill-partial">Ollama &amp; HTTP verified</span></td>
+        </tr>
+        <tr>
+          <td>Chromium extension</td>
+          <td>Manifest V3, side panel, UltraFace ONNX + Tesseract OCR (WASM SIMD)</td>
+          <td><span class="vv-status-pill vv-pill-pass">CI Chrome tested</span></td>
+        </tr>
+        <tr>
+          <td>Firefox extension</td>
+          <td>Manifest V3 experimental unsigned package (DOM &amp; local Shield)</td>
+          <td><span class="vv-status-pill vv-pill-warn">Unsigned · Manual review</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="vv-explore vv-shell" id="install" aria-labelledby="install-title">
+  <div class="vv-section-heading">
+    <div>
+      <p class="vv-eyebrow">Browser packages</p>
+      <h2 id="install-title">Install the browser extension</h2>
+    </div>
+    <p>Reproducible ZIP builds generated with deterministic timestamps and verified SHA-256 checksums.</p>
   </div>
 
-  <div class="install-grid">
-    <!-- Chromium Card -->
-    <div class="install-card">
-      <div class="install-card-icon" style="color:var(--accent-cyan);"><i class="fa-brands fa-chrome"></i></div>
-      <h3>Chromium &amp; Chrome</h3>
-      <p>Supports Google Chrome, Chromium, Brave, and Edge with hardware WebGPU &amp; WASM acceleration.</p>
-      <div class="install-package-info">
-        <span>Package: <code>visionvault-chromium.zip</code></span>
-        <span>Target: Manifest V3</span>
+  <div class="vv-install-grid">
+    <div class="vv-install-card">
+      <div>
+        <span class="vv-pkg-tag">Manifest V3 · Verified in CI</span>
+        <h3>Chromium browsers</h3>
+        <p>Supports Google Chrome, Chromium, Brave, and Microsoft Edge with local WASM SIMD acceleration (optional WebGPU JSEP build available separately).</p>
       </div>
-      <a href="downloads/visionvault-chromium.zip" download class="btn btn-primary btn-block">
-        <i class="fa-solid fa-download"></i> Download Chromium Extension
-      </a>
+      <div class="vv-pkg-meta">
+        <span><code>visionvault-chromium.zip</code></span>
+        <span>v1.2.0</span>
+      </div>
+      <a href="downloads/visionvault-chromium.zip" download class="vv-button vv-button-primary">Download Chromium package</a>
     </div>
 
-    <!-- Firefox Card -->
-    <div class="install-card">
-      <div class="install-card-icon" style="color:var(--accent-amber);"><i class="fa-brands fa-firefox-browser"></i></div>
-      <h3>Mozilla Firefox</h3>
-      <p>Prepared package for Firefox Developer &amp; Nightly with background script sandboxing.</p>
-      <div class="install-package-info">
-        <span>Package: <code>visionvault-firefox.zip</code></span>
-        <span>Manifest V3 · Experimental</span>
+    <div class="vv-install-card">
+      <div>
+        <span class="vv-pkg-tag vv-pkg-exp">Manifest V3 · Experimental</span>
+        <h3>Mozilla Firefox</h3>
+        <p>Unsigned package for Firefox Developer and Nightly. Supports DOM-based scanning and local Shield tools; runtime signing is pending store review.</p>
       </div>
-      <a href="downloads/visionvault-firefox.zip" download class="btn btn-secondary btn-block">
-        <i class="fa-solid fa-download"></i> Download Firefox Extension
-      </a>
+      <div class="vv-pkg-meta">
+        <span><code>visionvault-firefox.zip</code></span>
+        <span>v1.2.0</span>
+      </div>
+      <a href="downloads/visionvault-firefox.zip" download class="vv-button vv-button-secondary">Download Firefox package</a>
     </div>
   </div>
 
@@ -1991,34 +374,24 @@ footer {
   </div>
 </section>
 
-<!-- Call to Action Footer Banner -->
-<section class="cta-banner container" id="demo-portals">
-  <div class="cta-box">
-    <h2>Explore the demo portals</h2>
-    <p>Fictional testing environments with synthetic records. No ISRO affiliation or access to government systems. Use sample data only.</p>
-    <div class="cta-buttons">
-      <a href="employee-portal.html" class="btn btn-primary">
-        <i class="fa-solid fa-rocket"></i> Open Employee Self-Service
-      </a>
-      <a href="hr-portal.html" class="btn btn-secondary">
-        <i class="fa-solid fa-user-shield"></i> HR &amp; Mission Command
-      </a>
-      <a href="isro-intranet-demo.html" class="btn btn-secondary">
-        <i class="fa-solid fa-comments"></i> Intranet Messaging Demo
-      </a>
+<section class="vv-cta vv-shell" id="demo-portals" aria-labelledby="portals-title">
+  <div class="vv-cta-box">
+    <h2 id="portals-title">Explore the demo portals</h2>
+    <p>Fictional testing environments with synthetic records only. No official ISRO affiliation or access to government systems.</p>
+    <div class="vv-front-actions">
+      <a href="employee-portal.html" class="vv-button vv-button-primary">Employee Self-Service</a>
+      <a href="hr-portal.html" class="vv-button vv-button-secondary">HR &amp; Mission Command</a>
+      <a href="isro-intranet-demo.html" class="vv-button vv-button-secondary">Intranet Messaging Demo</a>
     </div>
   </div>
 </section>
 
 </main>
 
-<!-- Footer -->
-<footer>
-  <div class="footer-inner">
-    <div>
-      <strong style="color:#fff;">VisionVault</strong> • Privacy-Preserving Browser Vision Agent
-    </div>
-    <div class="footer-links">
+<footer class="vv-footer">
+  <div class="vv-shell vv-footer-inner">
+    <div><strong>VisionVault</strong> · Local-First AI Privacy &amp; Browser Automation</div>
+    <div class="vv-footer-links">
       <a href="employee-portal.html">Employee Portal</a>
       <a href="hr-portal.html">HR Command</a>
       <a href="downloads/visionvault-chromium.zip" download>Extension (.zip)</a>

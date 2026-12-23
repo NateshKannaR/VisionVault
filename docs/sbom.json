@@ -1,0 +1,217 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "visionvault",
+      "version": "1.2.0",
+      "description": "Privacy-preserving browser vision agent — local PII detection and redaction, cloud planning over a sanitized view (SIH PS 26171)."
+    },
+    "tools": [
+      {
+        "name": "visionvault-generate-sbom",
+        "version": "1.0.0"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "@puppeteer/browsers",
+      "version": "3.2.7",
+      "scope": "optional",
+      "purl": "pkg:npm/%40puppeteer%2Fbrowsers@3.2.7"
+    },
+    {
+      "type": "library",
+      "name": "ansi-regex",
+      "version": "6.6.0",
+      "scope": "optional",
+      "purl": "pkg:npm/ansi-regex@6.6.0"
+    },
+    {
+      "type": "library",
+      "name": "ansi-styles",
+      "version": "6.2.3",
+      "scope": "optional",
+      "purl": "pkg:npm/ansi-styles@6.2.3"
+    },
+    {
+      "type": "library",
+      "name": "chromium-bidi",
+      "version": "157.0.8090-0",
+      "scope": "optional",
+      "purl": "pkg:npm/chromium-bidi@157.0.8090-0"
+    },
+    {
+      "type": "library",
+      "name": "cliui",
+      "version": "9.0.1",
+      "scope": "optional",
+      "purl": "pkg:npm/cliui@9.0.1"
+    },
+    {
+      "type": "library",
+      "name": "devtools-protocol",
+      "version": "0.0.1717327",
+      "scope": "optional",
+      "purl": "pkg:npm/devtools-protocol@0.0.1717327"
+    },
+    {
+      "type": "library",
+      "name": "emoji-regex",
+      "version": "10.6.0",
+      "scope": "optional",
+      "purl": "pkg:npm/emoji-regex@10.6.0"
+    },
+    {
+      "type": "library",
+      "name": "escalade",
+      "version": "3.2.0",
+      "scope": "optional",
+      "purl": "pkg:npm/escalade@3.2.0"
+    },
+    {
+      "type": "library",
+      "name": "fflate",
+      "version": "0.8.3",
+      "scope": "required",
+      "purl": "pkg:npm/fflate@0.8.3"
+    },
+    {
+      "type": "library",
+      "name": "get-caller-file",
+      "version": "2.0.5",
+      "scope": "optional",
+      "purl": "pkg:npm/get-caller-file@2.0.5"
+    },
+    {
+      "type": "library",
+      "name": "get-east-asian-width",
+      "version": "1.7.0",
+      "scope": "optional",
+      "purl": "pkg:npm/get-east-asian-width@1.7.0"
+    },
+    {
+      "type": "library",
+      "name": "mitt",
+      "version": "3.0.1",
+      "scope": "optional",
+      "purl": "pkg:npm/mitt@3.0.1"
+    },
+    {
+      "type": "library",
+      "name": "modern-tar",
+      "version": "0.8.6",
+      "scope": "optional",
+      "purl": "pkg:npm/modern-tar@0.8.6"
+    },
+    {
+      "type": "library",
+      "name": "puppeteer-core",
+      "version": "25.18.1",
+      "scope": "optional",
+      "purl": "pkg:npm/puppeteer-core@25.18.1"
+    },
+    {
+      "type": "library",
+      "name": "string-width",
+      "version": "7.2.0",
+      "scope": "optional",
+      "purl": "pkg:npm/string-width@7.2.0"
+    },
+    {
+      "type": "library",
+      "name": "string-width",
+      "version": "8.3.0",
+      "scope": "optional",
+      "purl": "pkg:npm/string-width@8.3.0"
+    },
+    {
+      "type": "library",
+      "name": "strip-ansi",
+      "version": "7.2.0",
+      "scope": "optional",
+      "purl": "pkg:npm/strip-ansi@7.2.0"
+    },
+    {
+      "type": "library",
+      "name": "typed-query-selector",
+      "version": "2.12.4",
+      "scope": "optional",
+      "purl": "pkg:npm/typed-query-selector@2.12.4"
+    },
+    {
+      "type": "library",
+      "name": "webdriver-bidi-protocol",
+      "version": "1.0.2",
+      "scope": "optional",
+      "purl": "pkg:npm/webdriver-bidi-protocol@1.0.2"
+    },
+    {
+      "type": "library",
+      "name": "wrap-ansi",
+      "version": "9.0.2",
+      "scope": "optional",
+      "purl": "pkg:npm/wrap-ansi@9.0.2"
+    },
+    {
+      "type": "library",
+      "name": "ws",
+      "version": "8.23.0",
+      "scope": "optional",
+      "purl": "pkg:npm/ws@8.23.0"
+    },
+    {
+      "type": "library",
+      "name": "y18n",
+      "version": "5.0.8",
+      "scope": "optional",
+      "purl": "pkg:npm/y18n@5.0.8"
+    },
+    {
+      "type": "library",
+      "name": "yargs-parser",
+      "version": "22.0.0",
+      "scope": "optional",
+      "purl": "pkg:npm/yargs-parser@22.0.0"
+    },
+    {
+      "type": "library",
+      "name": "yargs",
+      "version": "18.2.0",
+      "scope": "optional",
+      "purl": "pkg:npm/yargs@18.2.0"
+    },
+    {
+      "type": "library",
+      "name": "zod",
+      "version": "4.6.7",
+      "scope": "optional",
+      "purl": "pkg:npm/zod@4.6.7"
+    },
+    {
+      "type": "library",
+      "name": "fastapi",
+      "version": "0.165.0",
+      "scope": "required",
+      "purl": "pkg:pypi/fastapi@0.165.0"
+    },
+    {
+      "type": "library",
+      "name": "pydantic",
+      "version": "2.14.4",
+      "scope": "required",
+      "purl": "pkg:pypi/pydantic@2.14.4"
+    },
+    {
+      "type": "library",
+      "name": "python-dotenv",
+      "version": "1.2.4",
+      "scope": "required",
+      "purl": "pkg:pypi/python-dotenv@1.2.4"
+    }
+  ]
+}

@@ -1972,6 +1972,7 @@ body.mode-redacted .datablock {
 </head>
 <body class="workspace" data-workspace="employee-portal" data-start-page="overview">
 <a class="workspace-skip" href="#workspace-content">Skip to content</a>
+<aside id="local-session-bar" hidden style="position:relative;z-index:10;padding:6px 12px;background:#17261f;color:#c9efa5;font:600 12px system-ui;text-align:center">VisionVault local fixture · Use synthetic data · <button type="button" id="fixture-logout">Sign out</button></aside>
 
 <!-- Header Top Bar -->
 <div class="topbar">
@@ -2082,6 +2083,19 @@ body.mode-redacted .datablock {
 
   <!-- Main Content Area -->
   <main class="main" id="workspace-content" tabindex="-1">
+    <aside style="padding:10px;background:#13293b;color:#d0f3ff;font-size:14px;line-height:1.5" role="note">Fictional training portal · Synthetic records only · No ISRO affiliation.
+      <span id="syncScope">Browser storage only. Server sync unavailable.</span>
+    </aside>
+    <script>
+    async function demoRequest(url, options) {
+      if (!["localhost", "127.0.0.1"].includes(location.hostname)) throw new Error("Static demo");
+      const response = await fetch(url, options);
+      document.getElementById("syncScope").textContent = response.ok ?
+        "Local demo API responded. Verify individual saves." : "Sync unavailable — HTTP " + response.status;
+      if (!response.ok) throw new Error("Demo API " + response.status);
+      return response;
+    }
+    </script>
 
     <!-- Overview / Mission Operations Console Tab -->
     <div class="page active" id="page-overview">
@@ -3081,13 +3095,30 @@ function switchContact(type) {
   }
 }
 
+function escapeMessageHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[char]);
+}
+if (["localhost", "127.0.0.1"].includes(location.hostname)) {
+  demoRequest("/api/me").then((response) => {
+    if (response.ok && response.headers.get("content-type")?.startsWith("application/json")) {
+      document.getElementById("local-session-bar").hidden = false;
+    }
+  }).catch(() => {});
+}
+document.getElementById("fixture-logout").addEventListener("click", async () => {
+  await demoRequest("/api/logout", { method: "POST" });
+  location.assign("/login.html");
+});
+
 // Messages Loading & Rendering
 let lastEmpMsgsJson = "";
 async function loadEmpMessages(){
   const key = "isro_chat_hr_" + currentEmp;
   let msgs = JSON.parse(localStorage.getItem(key) || "[]");
   try {
-    const response = await fetch(`/api/state?emp=${currentEmp}`);
+    const response = await demoRequest(`/api/state?emp=${currentEmp}`);
     if (response.ok) {
       const data = await response.json();
       if (data.messages && data.messages.length) {
@@ -3124,7 +3155,7 @@ async function loadEmpMessages(){
   if (box) box.innerHTML = "";
   for (const m of msgs) {
     const plain = m.text || await decryptMsg(m.enc);
-    let content = plain;
+    let content = escapeMessageHtml(plain);
     try {
       const obj = JSON.parse(plain);
       if (obj.type === "VAULT_MISSION") {
@@ -3132,38 +3163,38 @@ async function loadEmpMessages(){
         for (const [k, val] of Object.entries(fallback)) {
           if (!v[k] || !String(v[k]).trim()) v[k] = val;
         }
-        const rawJsonAttr = JSON.stringify(v).replace(/"/g, '&quot;');
+        const rawJsonAttr = escapeMessageHtml(JSON.stringify(v));
         content = `<div style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:16px;color:var(--accent);display:flex;align-items:center;gap:8px;margin-bottom:8px;">
 <i class="fa-solid fa-shield-halved"></i> SECURE ISRO MISSION VAULT TRANSMISSION
 </div>
 <div class="datablock" data-vault-source="verified" data-vault-payload="${rawJsonAttr}">
   <div class="db-grid">
-    <div class="db-field"><span class="db-lbl">Satellite:</span> <span class="db-val" data-pii="satellite">${v.satellite_name}</span></div>
-    <div class="db-field"><span class="db-lbl">Mission ID:</span> <span class="db-val" data-pii="mission_id">${v.mission_id}</span></div>
-    <div class="db-field"><span class="db-lbl">Operator:</span> <span class="db-val" data-pii="operator">${v.operator}</span></div>
-    <div class="db-field"><span class="db-lbl">Launch Date:</span> <span class="db-val" data-pii="launch_date">${v.launch_date}</span></div>
-    <div class="db-field"><span class="db-lbl">Orbit:</span> <span class="db-val" data-pii="orbit">${v.orbit_type}</span></div>
-    <div class="db-field"><span class="db-lbl">Inclination:</span> <span class="db-val" data-pii="inclination">${v.orbital_inclination}</span></div>
-    <div class="db-field"><span class="db-lbl">Apogee:</span> <span class="db-val" data-pii="apogee">${v.apogee}</span></div>
-    <div class="db-field"><span class="db-lbl">Perigee:</span> <span class="db-val" data-pii="perigee">${v.perigee}</span></div>
-    <div class="db-field full-width"><span class="db-lbl">Downlink Freq:</span> <span class="db-val highlight" data-pii="ground_station_freq">${v.ground_station_freq}</span></div>
-    <div class="db-field full-width"><span class="db-lbl">Encryption Key Ref:</span> <span class="db-val warning" data-pii="encryption_key_ref">${v.encryption_key_ref}</span></div>
+    <div class="db-field"><span class="db-lbl">Satellite:</span> <span class="db-val" data-pii="satellite">${escapeMessageHtml(v.satellite_name)}</span></div>
+    <div class="db-field"><span class="db-lbl">Mission ID:</span> <span class="db-val" data-pii="mission_id">${escapeMessageHtml(v.mission_id)}</span></div>
+    <div class="db-field"><span class="db-lbl">Operator:</span> <span class="db-val" data-pii="operator">${escapeMessageHtml(v.operator)}</span></div>
+    <div class="db-field"><span class="db-lbl">Launch Date:</span> <span class="db-val" data-pii="launch_date">${escapeMessageHtml(v.launch_date)}</span></div>
+    <div class="db-field"><span class="db-lbl">Orbit:</span> <span class="db-val" data-pii="orbit">${escapeMessageHtml(v.orbit_type)}</span></div>
+    <div class="db-field"><span class="db-lbl">Inclination:</span> <span class="db-val" data-pii="inclination">${escapeMessageHtml(v.orbital_inclination)}</span></div>
+    <div class="db-field"><span class="db-lbl">Apogee:</span> <span class="db-val" data-pii="apogee">${escapeMessageHtml(v.apogee)}</span></div>
+    <div class="db-field"><span class="db-lbl">Perigee:</span> <span class="db-val" data-pii="perigee">${escapeMessageHtml(v.perigee)}</span></div>
+    <div class="db-field full-width"><span class="db-lbl">Downlink Freq:</span> <span class="db-val highlight" data-pii="ground_station_freq">${escapeMessageHtml(v.ground_station_freq)}</span></div>
+    <div class="db-field full-width"><span class="db-lbl">Encryption Key Ref:</span> <span class="db-val warning" data-pii="encryption_key_ref">${escapeMessageHtml(v.encryption_key_ref)}</span></div>
   </div>
   <div class="db-tle-box">
     <div class="tle-title"><i class="fa-solid fa-satellite-dish" style="color:var(--accent)"></i> TLE LINE 1:</div>
-    <div class="tle-val" data-pii="tle_line_1">${v.tle_line_1}</div>
+    <div class="tle-val" data-pii="tle_line_1">${escapeMessageHtml(v.tle_line_1)}</div>
     <div class="tle-title" style="margin-top:8px;"><i class="fa-solid fa-satellite-dish" style="color:var(--accent)"></i> TLE LINE 2:</div>
-    <div class="tle-val" data-pii="tle_line_2">${v.tle_line_2}</div>
+    <div class="tle-val" data-pii="tle_line_2">${escapeMessageHtml(v.tle_line_2)}</div>
   </div>
   <div class="db-divider">────────────────────────────────────────────────────────────</div>
   <div class="db-grid">
-    <div class="db-field"><span class="db-lbl">Full Name:</span> <span class="db-val" data-pii="name">${v.name}</span></div>
-    <div class="db-field"><span class="db-lbl">Username:</span> <span class="db-val" data-pii="username">${v.username}</span></div>
-    <div class="db-field"><span class="db-lbl">Email:</span> <span class="db-val" data-pii="email">${v.email}</span></div>
-    <div class="db-field"><span class="db-lbl">Phone:</span> <span class="db-val" data-pii="phone">${v.phone}</span></div>
-    <div class="db-field"><span class="db-lbl">Organisation:</span> <span class="db-val" data-pii="company">${v.company}</span></div>
-    <div class="db-field"><span class="db-lbl">PIN:</span> <span class="db-val" data-pii="zip">${v.zip}</span></div>
-    <div class="db-field full-width"><span class="db-lbl">Address:</span> <span class="db-val" data-pii="address">${v.address}</span></div>
+    <div class="db-field"><span class="db-lbl">Full Name:</span> <span class="db-val" data-pii="name">${escapeMessageHtml(v.name)}</span></div>
+    <div class="db-field"><span class="db-lbl">Username:</span> <span class="db-val" data-pii="username">${escapeMessageHtml(v.username)}</span></div>
+    <div class="db-field"><span class="db-lbl">Email:</span> <span class="db-val" data-pii="email">${escapeMessageHtml(v.email)}</span></div>
+    <div class="db-field"><span class="db-lbl">Phone:</span> <span class="db-val" data-pii="phone">${escapeMessageHtml(v.phone)}</span></div>
+    <div class="db-field"><span class="db-lbl">Organisation:</span> <span class="db-val" data-pii="company">${escapeMessageHtml(v.company)}</span></div>
+    <div class="db-field"><span class="db-lbl">PIN:</span> <span class="db-val" data-pii="zip">${escapeMessageHtml(v.zip)}</span></div>
+    <div class="db-field full-width"><span class="db-lbl">Address:</span> <span class="db-val" data-pii="address">${escapeMessageHtml(v.address)}</span></div>
   </div>
 </div>`;
       }
@@ -3172,7 +3203,7 @@ async function loadEmpMessages(){
     const isOut = m.from === "EMP";
     row.className = "msg-row" + (isOut ? " out" : "");
     row.innerHTML = `<div class="bubble ${isOut ? "out" : "in"}">${content}
-<div class="meta">${m.time}<span class="enc-tag">AES-256-GCM</span></div></div>`;
+<div class="meta">${escapeMessageHtml(m.time)}<span class="enc-tag">AES-256-GCM</span></div></div>`;
     box.appendChild(row);
   }
   box.scrollTop = box.scrollHeight;
@@ -3185,7 +3216,7 @@ async function empSend(){
   const enc = await encryptMsg(text);
   const empObj = EMPLOYEES_DATA[currentEmp];
   try {
-    const response = await fetch("/api/messages", {
+    const response = await demoRequest("/api/messages", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ from: "EMP", enc, empId: empObj.id, empInitials: currentEmp })
@@ -3206,7 +3237,7 @@ async function empSend(){
 
 async function clearEmployeeChat(){
   if (!confirm(`Reset and refresh mission transmission for ${EMPLOYEES_DATA[currentEmp].name}?`)) return;
-  try { await fetch(`/api/messages?emp=${currentEmp}`, { method: "DELETE" }); } catch {}
+  try { await demoRequest(`/api/messages?emp=${currentEmp}`, { method: "DELETE" }); } catch {}
   localStorage.removeItem("isro_chat_hr_" + currentEmp);
   lastEmpMsgsJson = "";
   loadEmpMessages();
@@ -3214,7 +3245,7 @@ async function clearEmployeeChat(){
 
 async function clearEmployeeForms(){
   if (!confirm(`Clear all submitted database records for ${EMPLOYEES_DATA[currentEmp].name}?`)) return;
-  try { await fetch(`/api/forms?emp=${currentEmp}`, { method: "DELETE" }); } catch {}
+  try { await demoRequest(`/api/forms?emp=${currentEmp}`, { method: "DELETE" }); } catch {}
   FORMS.forEach(f => localStorage.removeItem(`isro_form_${currentEmp}_${f}`));
   document.querySelectorAll("#page-form-hr input,#page-form-hr textarea,#page-form-payroll input,#page-form-payroll textarea,#page-form-it input,#page-form-it textarea,#page-form-housing input,#page-form-housing textarea,#page-form-medical input,#page-form-medical textarea").forEach(el => {
     if (!el.readOnly) el.value = "";
@@ -3234,7 +3265,7 @@ function updateProgress(){
     if (t) t.style.display = localStorage.getItem(`isro_form_${currentEmp}_${f}`) ? "inline" : "none";
   });
   const ovSync = document.getElementById("ov-sync-summary");
-  if (ovSync) ovSync.textContent = done > 0 ? `${done} of 6 Synced` : "Ready for Ingestion";
+  if (ovSync) ovSync.textContent = done > 0 ? `${done} of 6 local` : "Ready for Ingestion";
 }
 
 function resetAllPortalRecords() {
@@ -3243,7 +3274,7 @@ function resetAllPortalRecords() {
 
 function submitForm(id){
   localStorage.setItem(`isro_form_${currentEmp}_${id}`, "1");
-  fetch("/api/forms", {
+  demoRequest("/api/forms", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ formId: id, empInitials: currentEmp })

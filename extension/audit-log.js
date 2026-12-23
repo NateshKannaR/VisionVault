@@ -103,9 +103,12 @@
       bytes: encoder.encode(body).byteLength,
       imageBytes: (e.image || "").length,
       marks: e.marks || 0,
-      durationMs: e.durationMs || null,
+      durationMs: e.durationMs ?? null,
       outcome: e.outcome || "ok",
       tier: e.tier || null,
+      attempts: Array.isArray(e.attempts) ? e.attempts.filter(x => ["gemini","openrouter","ollama"].includes(x)) : [],
+      usage: e.usage ? Object.fromEntries(Object.entries(e.usage).filter(([k,v]) =>
+        /^(prompt_tokens|completion_tokens|total_tokens|promptTokenCount|candidatesTokenCount|totalTokenCount|prompt_eval_count|eval_count)$/.test(k) && Number.isSafeInteger(v))) : null,
       error: e.error ? String(e.error).slice(0, 200) : null,
       // The vault indirection, made visible. When the model asked for a personal value it
       // could only name the FIELD; the value was resolved on this device afterwards. Recording

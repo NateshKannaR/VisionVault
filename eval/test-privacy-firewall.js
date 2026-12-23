@@ -120,38 +120,21 @@ assert.throws(() => {
 console.log("    ✓ Exfiltration Guard rigorously blocks unverified images, strips Level 0 pixels, and prevents PII leakage");
 
 const snap = firewall.getTelemetrySnapshot();
-assert.strictEqual(snap.status, "SAFE_TO_TRANSMIT");
-assert.strictEqual(snap.rawPixelsTransmitted, 0);
-assert.strictEqual(snap.piiBytesTransmitted, 0);
-console.log("    ✓ Telemetry snapshot confirms 0 raw pixels and 0 PII bytes transmitted");
-
-// 6. Adversarial Inpainting & Anti-Reconstruction Pen-Test Suite
-console.log("  [6] Adversarial Inpainting & Anti-Reconstruction Pen-Test Suite");
-// Test A: Solid Destructive Blackout
-const solidPenTest = firewall.runAdversarialPenTest("solid_blackout");
-assert.strictEqual(solidPenTest.zeroInformationBoundary, true);
-assert.strictEqual(solidPenTest.shannonEntropyBits, 0);
-assert.strictEqual(solidPenTest.laplacianEdgeResidual, 0);
-assert.strictEqual(solidPenTest.inpaintingResistanceScore, 100.0);
-assert.strictEqual(solidPenTest.recoverableCharacters, 0);
-assert.strictEqual(solidPenTest.biometricFeaturesRecoverable, 0);
-assert.strictEqual(solidPenTest.defenseVerdict, "MATHEMATICALLY_IRRECOVERABLE");
-
-// Test B: Gaussian Blur Vulnerability Detection
-const blurPenTest = firewall.runAdversarialPenTest("gaussian_blur");
-assert.strictEqual(blurPenTest.zeroInformationBoundary, false);
-assert.ok(blurPenTest.shannonEntropyBits > 4.0, "Blur must preserve high entropy");
-assert.ok(blurPenTest.laplacianEdgeResidual > 10.0, "Blur must leave edge ghost contours");
-assert.ok(blurPenTest.inpaintingResistanceScore < 25.0, "Blur must fail anti-inpainting benchmark");
-assert.strictEqual(blurPenTest.defenseVerdict, "VULNERABLE_TO_DIFFUSION_INPAINTING");
-
-// Test C: True Pixel Buffer Entropy Verification
-const blackBuffer = new Uint8ClampedArray(64 * 64 * 4); // all 0 (solid black)
-const realBlackTest = firewall.runAdversarialPenTest({ data: blackBuffer, width: 64, height: 64 });
-assert.strictEqual(realBlackTest.shannonEntropyBits, 0);
-assert.strictEqual(realBlackTest.laplacianEdgeResidual, 0);
-assert.strictEqual(realBlackTest.inpaintingResistanceScore, 100.0);
-console.log("    ✓ Solid blackout mathematically verified at 0.0000 bits entropy and 100% inpainting resistance");
+assert.strictEqual(snap.status, "LOCAL_CHECKS");
+assert.equal(snap.rawPixelsTransmitted, null);
+assert.equal(snap.piiBytesTransmitted, null);
+for (const mode of ["solid_blackout", "gaussian_blur"]) {
+  assert.equal(firewall.runAdversarialPenTest(mode).status, "Unavailable");
+}
+const pixels = new Uint8ClampedArray(64 * 64 * 4);
+for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
+const measure = () => firewall.runAdversarialPenTest({data: pixels, width: 64, height: 64});
+assert.equal(measure().shannonEntropyBits, 0);
+assert.equal(measure().laplacianEdgeResidual, 0);
+for (let i = 0; i < pixels.length; i += 8) pixels.fill(255, i, i + 3);
+assert.equal(measure().shannonEntropyBits, 1);
+assert.ok(measure().laplacianEdgeResidual > 0);
+assert.throws(() => firewall.assertSafeTransmission({privacy_budget: {level: 4}}));
 
 // 7. Lightweight UI Object Detector (MobileNet-SSD / YOLO-nano UI element classes)
 console.log("  [7] Lightweight UI Object Detector (11 UI Element Classes)");
@@ -185,7 +168,7 @@ vitDetector.detectUIElements(null, { candidates, targetWidth: 800, targetHeight:
     assert.ok(results.classesDetected.includes(cls), `Must have detected class '${cls}'`);
   });
   console.log("    ✓ UI Object Detector classified all 11 classes (button, input, checkbox, radio, dropdown, link, avatar, signature, canvas_chart, modal, qr_code)");
-  console.log("\n[PASS] All VisionVault Privacy Firewall™ & UI Object Detector tests passed with 100% compliance!");
+  console.log("\n[PASS] All VisionVault Privacy Firewall™ & UI Object Detector tests passed!");
 }).catch(err => {
   console.error("Detector test failed:", err);
   process.exit(1);

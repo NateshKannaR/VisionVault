@@ -1556,7 +1556,12 @@
     // Scenario 0: Cross-Site Mission Synchronization (fetch live telemetry from isro.gov.in -> autofill local ISRO Mission Panel with zero PII exposure)
     if (parsed.wantsMissionSync) {
       const isLocalPanel = /localhost|127\.0\.0\.1|hr-portal|isro-intranet|isro-panel|employee-portal|isrovisionvault/i.test(url);
-      const isIsroGov = /isro\.gov\.in/i.test(url);
+      const isIsroGov = /^https:\/\/(?:www\.)?isro\.gov\.in\//i.test(url + "/");
+      const unavailable = {action: "unavailable", reasoning: "Unavailable — no matching structured mission evidence on the source page."};
+      const evidence = state.missionEvidence;
+      const grounded = evidence && /^https:\/\/(?:www\.)?isro\.gov\.in\//i.test(evidence.url) &&
+        Object.keys(evidence.fields || {}).length && evidence.url.toLowerCase().includes(parsed.mission || "gaganyaan");
+      if (progress.isroDataFetched && !grounded) return unavailable;
 
       // Phase 1: On isro.gov.in (or before reaching local panel)
       if (!progress.isroDataFetched) {
@@ -1583,17 +1588,18 @@
               action: "click",
               mark_id: targetLink.id,
               openTarget: parsed.mission || "mission_brief",
-              reasoning: `Extract verified telemetry and launch profile for ${targetLink.label.slice(0, 60)}`
+              reasoning: `Open the source page for ${targetLink.label.slice(0, 60)}`
             };
           }
         }
 
+        if (!grounded || evidence.url !== url) return unavailable;
         progress.isroDataFetched = true;
         const destUrl = progress.portalOriginUrl || ((parsed.wantsGaganyaanSync || /employee-portal/i.test(parsed.raw)) ? "http://localhost:3000/employee-portal.html" : "http://localhost:3000/hr-portal.html");
         return {
           action: "navigate",
           value: destUrl,
-          reasoning: "[Privacy Contrast]: Public launch telemetry extracted from isro.gov.in with 0 bytes redacted (public data flows freely). Transitioning to ISRO Employee Portal to populate Database 6."
+          reasoning: "Structured mission fields found. Returning to the fictional portal."
         };
       }
 
@@ -1645,27 +1651,7 @@
           }
         }
 
-        // Gaganyaan telemetry constants extracted verbatim from isro.gov.in/Gaganyaan.html
-        const gaganyaanData = {
-          mission_name:   "Gaganyaan",
-          centre:         "HSFC (Human Space Flight Centre), Bengaluru",
-          mandate:        "Spearhead ISRO's Gaganyaan programme through co-ordinated efforts across centres, labs, academia & industries",
-          crew_count:     "3 members",
-          orbit:          "400 km Low Earth Orbit",
-          duration:       "3 days",
-          recovery:       "Indian sea waters",
-          vehicle:        "Human Rated LVM3 (HLVM3)",
-          crew_module:    "Habitable space with Earth-like environment, pressurized metallic inner structure & TPS",
-          service_module: "Unpressurized structure containing thermal, propulsion & power systems",
-          ces:            "Crew Escape System powered by quick acting, high burn rate solid motors",
-          lss:            "Life Support System providing Earth-like environment to crew in space",
-          tps:            "Thermal Protection System designed for re-entry to ensure safety till touchdown",
-          precursor:      "Integrated Air Drop Test (IADT), Pad Abort Test (PAT), Test Vehicle (TV) flights",
-          training:       "Astronaut Training Facility (Bengaluru): Classroom, Physical Fitness, Simulator, Flight suit, Aero-medical & Yoga",
-          milestone:      "Test vehicle for characterisation of Crew Escape System ready at SDSC",
-          contact:        "ISRO Headquarters, Antariksh Bhavan, New BEL Road, Bengaluru-560094 | +91 80 22172294"
-        };
-
+        const gaganyaanData = state.missionEvidence?.fields || {};
         const gaganyaanFields = [
           {
             key: "gy_mission_name",
@@ -1791,6 +1777,7 @@
         // Find the first unfilled field
         const nextField = gaganyaanFields.find(f => !progress[f.key]);
         if (nextField) {
+          if (!nextField.value) return unavailable;
           const targetMark = available.find(m =>
             FILLABLE_ROLES.has(m.role) && (
               m.domId === nextField.id ||
@@ -1841,7 +1828,7 @@
             action: "click",
             mark_id: gySubmit.id,
             isSubmit: true,
-            reasoning: "Submit Gaganyaan DB6 record — official mission parameters synchronized from isro.gov.in verbatim"
+            reasoning: "Review the extracted mission fields before submission"
           };
         } else if (!progress.missionSubmitted) {
           progress.gySubmitScroll = (progress.gySubmitScroll || 0) + 1;
@@ -1858,7 +1845,7 @@
 
         return {
           action: "done",
-          reasoning: "Gaganyaan DB6 sync complete: All 100% official mission parameters from isro.gov.in/Gaganyaan.html logged into Database 6."
+          reasoning: "No further fields visible. Check the portal for submission status."
         };
       }
       // ─── END GAGANYAAN DB6 ─────────────────────────────────────────────────────
@@ -1882,51 +1869,37 @@
       }
 
       // Live mission telemetry payloads
-      const mType = parsed.mission || "gaganyaan";
-      const satName = mType === "nisar" ? "NISAR (NASA-ISRO SAR)" :
-                      mType === "aditya-l1" ? "Aditya-L1 Solar Observatory" :
-                      mType === "chandrayaan" ? "Chandrayaan-3 Lander/Rover" :
-                      "Gaganyaan TV-D1 Crew Module";
-      const satId = mType === "nisar" ? "ISRO-NASA-NISAR-2025" :
-                    mType === "aditya-l1" ? "ISRO-ADITYA-L1-M01" :
-                    mType === "chandrayaan" ? "ISRO-CY3-LM-2023" :
-                    "ISRO-GMN-TVD1-2024";
-      const launchDate = mType === "nisar" ? "2025-07-30" :
-                         mType === "aditya-l1" ? "2023-09-02" :
-                         mType === "chandrayaan" ? "2023-07-14" :
-                         "2024-10-21";
-      const orbitType = mType === "nisar" ? "Low Earth Orbit (LEO) • Sun-Synchronous" :
-                        mType === "aditya-l1" ? "Halo Orbit (Lagrange Point L1)" :
-                        mType === "chandrayaan" ? "Lunar Polar Insertion" :
-                        "Low Earth Orbit (LEO) ~400km";
-      const vehicle = mType === "nisar" ? "GSLV-F16" :
-                      mType === "aditya-l1" ? "PSLV-C57" :
-                      mType === "chandrayaan" ? "LVM3-M4" :
-                      "Test Vehicle TV-D1 / LVM3-G1";
+      const { satellite_name: satName, mission_id: satId, launch_date: launchDate,
+              orbit_type: orbitType, vehicle } = state.missionEvidence?.fields || {};
 
       // 2. Fill Telemetry fields (Public fields from isro.gov.in)
       const satInput = available.find(m => FILLABLE_ROLES.has(m.role) && (/satellite\s*name/i.test(m.label || "") || m.vaultKey === "satellite_name" || m.id === "n-satellite_name"));
       if (satInput) {
-        return { action: "type", mark_id: satInput.id, value: satName, reasoning: `Fill Satellite Name with live data "${satName}"` };
+        if (!satName) return unavailable;
+        return { action: "type", mark_id: satInput.id, value: satName, reasoning: `Fill satellite name from source table "${satName}"` };
       }
 
       const idInput = available.find(m => FILLABLE_ROLES.has(m.role) && (/mission\s*id/i.test(m.label || "") || m.vaultKey === "mission_id" || m.id === "n-mission_id"));
       if (idInput) {
+        if (!satId) return unavailable;
         return { action: "type", mark_id: idInput.id, value: satId, reasoning: `Fill Mission ID "${satId}"` };
       }
 
       const dateInput = available.find(m => FILLABLE_ROLES.has(m.role) && (/launch\s*date/i.test(m.label || "") || m.vaultKey === "launch_date" || m.id === "n-launch_date"));
       if (dateInput) {
+        if (!launchDate) return unavailable;
         return { action: "type", mark_id: dateInput.id, value: launchDate, reasoning: `Fill Launch Date "${launchDate}"` };
       }
 
       const orbitInput = available.find(m => FILLABLE_ROLES.has(m.role) && (/orbit\s*type/i.test(m.label || "") || m.vaultKey === "orbit_type" || m.id === "n-orbit_type"));
       if (orbitInput) {
+        if (!orbitType) return unavailable;
         return { action: "type", mark_id: orbitInput.id, value: orbitType, reasoning: `Fill Orbit Type "${orbitType}"` };
       }
 
       const vehicleInput = available.find(m => FILLABLE_ROLES.has(m.role) && (/vehicle|launch\s*vehicle/i.test(m.label || "") || m.id === "n-vehicle"));
       if (vehicleInput) {
+        if (!vehicle) return unavailable;
         return { action: "type", mark_id: vehicleInput.id, value: vehicle, reasoning: `Fill Launch Vehicle "${vehicle}"` };
       }
 
@@ -1957,7 +1930,7 @@
 
       return {
         action: "done",
-        reasoning: "Cross-site automation complete: Live mission parameters extracted from isro.gov.in and registered into local ISRO Mission Registry with zero PII exposure."
+        reasoning: "No further fields visible. Verify the registry entry in the demo portal."
       };
     }
 
@@ -2140,7 +2113,7 @@
         return { action: "type", mark_id: msgInput.id, use_vault_field: "about", reasoning: "Fill Feedback Message from local Vault" };
       }
 
-      return { action: "done", reasoning: "ISRO contact form autofilled with protected Vault credentials (zero PII transmitted)." };
+      return { action: "done", reasoning: "Review the contact form before submission." };
     }
 
     return null;

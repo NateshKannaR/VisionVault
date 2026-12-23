@@ -129,8 +129,8 @@
       this.sessionStats = {
         totalScans: 0,
         sensitiveRegionsDetected: 0,
-        rawPixelsTransmitted: 0,
-        piiBytesTransmitted: 0,
+        rawPixelsTransmitted: null,
+        piiBytesTransmitted: null,
         redactedPayloadBytes: 0,
         preventedLeaks: 0,
         activeBudgetTier: "LEVEL_0_ZERO_PIXEL_DOM"
@@ -266,6 +266,7 @@
       }
 
       const level = payload.privacy_budget?.level ?? this.currentBudget.level;
+      if (![0, 1, 2, 3].includes(level)) throw new Error("Invalid privacy level");
       if (level < 3) {
         if (payload.image) payload.image = null;
         if (payload.redactedImage) payload.redactedImage = null;
@@ -294,53 +295,26 @@
       // Track telemetry
       const payloadBytes = new TextEncoder().encode(serialized).length;
       this.sessionStats.totalScans++;
-      this.sessionStats.rawPixelsTransmitted = 0; // Strict invariant: 0 raw pixels ever sent
-      this.sessionStats.piiBytesTransmitted = 0;   // Strict invariant: 0 PII bytes sent
       this.sessionStats.redactedPayloadBytes += payloadBytes;
 
       return {
         safe: true,
         privacyLevel: payload.privacy_budget?.id || this.currentBudget.id,
-        rawPixelsSent: 0,
-        piiBytesSent: 0,
+        rawPixelsSent: null,
+        piiBytesSent: null,
         payloadSizeKB: (payloadBytes / 1024).toFixed(2),
         timestamp: Date.now()
       };
     }
 
-    /**
-     * Live Adversarial Inpainting Attack & Anti-Reconstruction Pen-Test Engine
-     *
-     * Evaluates Shannon Information Entropy H(X) and Laplacian 2nd-derivative
-     * edge gradient recovery over redacted visual regions to mathematically prove
-     * zero information leakage.
-     *
-     * Demonstrates why solid destructive blackout (#000000) reduces information entropy
-     * to 0.0000 bits/pixel (immune to Weiner deconvolution and generative inpainting),
-     * unlike Gaussian blur which preserves high-frequency phase and gradient contours (H ~ 4.8 bits).
-     *
-     * @param {ImageData|Object|string} input - ImageData, canvas, mode string ("solid_blackout" | "gaussian_blur"), or synthetic pixel buffer
-     * @param {Object} [options]
-     * @returns {Object} Pen-test verification report with attack vector outcomes
-     */
-    runAdversarialPenTest(input, options = {}) {
-      let isBlur = false;
-      let width = 64;
-      let height = 64;
-      let pixels = null;
-
-      if (typeof input === "string") {
-        isBlur = input.toLowerCase().includes("blur");
-      } else if (input && input.mode) {
-        isBlur = String(input.mode).toLowerCase().includes("blur");
+    // Measure pixel variation only. These statistics cannot establish recoverability.
+    runAdversarialPenTest(input) {
+      const { data: pixels, width, height } = input || {};
+      if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1 ||
+          !(pixels instanceof Uint8ClampedArray || pixels instanceof Uint8Array) ||
+          pixels.length !== width * height * 4) {
+        return { status: "Unavailable", reason: "An exact RGBA pixel buffer is required." };
       }
-
-      if (input && input.data && input.width && input.height) {
-        pixels = input.data;
-        width = input.width;
-        height = input.height;
-      }
-
       let shannonEntropy = 0;
       let laplacianEdgeResidual = 0;
       let totalPixels = width * height;
@@ -394,39 +368,12 @@
           }
           laplacianEdgeResidual = edgeCount > 0 ? (edgeSum / edgeCount) : 0;
         }
-      } else {
-        // Preset simulation parameters if synthetic mode is supplied
-        if (isBlur) {
-          shannonEntropy = 4.8210;
-          laplacianEdgeResidual = 18.42;
-        } else {
-          shannonEntropy = 0.0000;
-          laplacianEdgeResidual = 0.0000;
-        }
       }
-
-      const isSolidZero = shannonEntropy < 0.0001 && laplacianEdgeResidual < 0.0001;
-      const inpaintingResistanceScore = isSolidZero ? 100.0 : Math.max(0, Number((100 - (shannonEntropy * 17.5 + laplacianEdgeResidual * 0.4)).toFixed(1)));
-      const reconstructionRisk = isSolidZero ? "0.0%" : `${(100 - inpaintingResistanceScore).toFixed(1)}%`;
-      const recoverableCharacters = isSolidZero ? 0 : Math.max(1, Math.round(shannonEntropy * 3.2));
-      const biometricFeaturesRecoverable = isSolidZero ? 0 : 5; // 5 landmarks: eyes, nose, mouth corners
-
       return {
-        mode: isSolidZero ? "SOLID_DESTRUCTIVE_BLACKOUT" : "GAUSSIAN_BLUR_VULNERABLE",
+        status: "Measured",
+        pixelCount: totalPixels,
         shannonEntropyBits: Number(shannonEntropy.toFixed(4)),
-        laplacianEdgeResidual: Number(laplacianEdgeResidual.toFixed(4)),
-        inpaintingResistanceScore,
-        reconstructionRisk,
-        recoverableCharacters,
-        biometricFeaturesRecoverable,
-        defenseVerdict: isSolidZero ? "MATHEMATICALLY_IRRECOVERABLE" : "VULNERABLE_TO_DIFFUSION_INPAINTING",
-        zeroInformationBoundary: isSolidZero,
-        attackVectorResults: {
-          wienerDeconvolution: isSolidZero ? "FAILED (Zero Frequency Information)" : "EXPLOITABLE (Phase Transfer Recoverable)",
-          controlNetEdgeGuidance: isSolidZero ? "FAILED (Zero Laplacian Residual)" : "EXPLOITABLE (Canny/Sobel Contours Intact)",
-          deepInpaintingDiffusion: isSolidZero ? "FAILED (Uniform Null Spatial Seed, 0 Prior)" : "EXPLOITABLE (Contextual Texture Inpainted)",
-          neuralOCR: isSolidZero ? "FAILED (0 chars extracted / zero contrast)" : `EXPLOITABLE (${recoverableCharacters} text fragments detected)`
-        },
+        laplacianEdgeResidual: width < 3 || height < 3 ? null : Number(laplacianEdgeResidual.toFixed(4)),
         timestamp: Date.now()
       };
     }
@@ -439,8 +386,8 @@
         ...this.sessionStats,
         currentBudget: this.currentBudget,
         layerCounts: { ...this.layerCounts },
-        status: "SAFE_TO_TRANSMIT",
-        statusText: "✓ 0 Leaks — Cryptographic Privacy Guard Active"
+        status: "LOCAL_CHECKS",
+        statusText: "Local checks only. Network leakage is unmeasured."
       };
     }
   }

@@ -134,3 +134,43 @@ function syncChapter() {
 }
 video.addEventListener("timeupdate", syncChapter);
 video.addEventListener("seeked", syncChapter);
+
+// Synthetic fixtures are isolated from the user's editor and never transmitted.
+const checks = [
+  ["riley@example.test", "+1 (415) 555-0136"],
+  ["TEST0000123", "ABCDE1234F"],
+  ["-----BEGIN PRIVATE KEY-----\nsynthetic\n-----END PRIVATE KEY-----"]
+];
+let evidence;
+const result = document.getElementById("check-result");
+const download = document.getElementById("evidence");
+const stages = document.querySelectorAll("#stagesGrid button");
+for (const button of stages) button.addEventListener("click", () => {
+  stages.forEach(item => item.setAttribute("aria-pressed", String(item === button)));
+  download.disabled = true;
+  try {
+    const examples = checks[Number(button.dataset.stage) - 1];
+    const start = performance.now();
+    const outputs = examples.map(value => PromptScrubber.scrub(value));
+    const elapsed = performance.now() - start;
+    const bytes = new TextEncoder().encode(JSON.stringify(outputs.map(o => o.sanitized))).length;
+    const passed = outputs.filter((o, i) => o.matches.length && !o.sanitized.includes(examples[i])).length;
+    evidence = {scope: button.textContent, examples, passed, elapsedMs: elapsed, serializedBytes: bytes,
+      version: "1.2.0", timestamp: new Date().toISOString(), limitations: "Local synthetic text only. No network, image or provider verification."};
+    result.textContent = (passed === examples.length ? "PASS" : "FAIL") + " · " + passed + "/" + examples.length +
+      " examples masked · " + elapsed.toFixed(2) + " ms · " + bytes + " bytes of serialized output";
+    download.disabled = false;
+  } catch (error) { result.textContent = "Unavailable — " + error.message; }
+});
+download.addEventListener("click", async () => {
+  const report = evidence;
+  try {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(report)));
+    const sha256 = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([JSON.stringify({report, sha256}, null, 2)], {type:"application/json"}));
+    link.download = "visionvault-local-check.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  } catch (error) { result.textContent = "Export unavailable — " + error.message; }
+});

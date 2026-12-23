@@ -677,8 +677,9 @@ async function loadSettings() {
   const { settings } = await chrome.storage.local.get("settings");
   const s = settings || {};
   if ($("s-plannerMode")) $("s-plannerMode").value = (s.airGapped ? "air_gapped" : s.plannerMode) || "fast";
-  $("s-redactMode").value = s.redactMode || "black";
+  $("s-redactMode").value = "black";
   $("s-confirmPolicy").value = s.confirmPolicy || "risky";
+  $("s-blockTerms").value = s.blockTerms || "";
   $("s-serverUrl").value = s.serverUrl || PlannerConnection.defaultUrl;
   $("s-serverToken").value = s.serverToken || "";
   $("s-autoAgent").checked = s.autoAgent === true;
@@ -716,6 +717,7 @@ $("saveSettings").addEventListener("click", async () => {
   const previous = await chrome.storage.local.get("settings");
   const settings = {
     ...previous.settings,
+    blockTerms: $("s-blockTerms").value,
     plannerMode: $("s-plannerMode") ? $("s-plannerMode").value : "fast",
     redactMode: $("s-redactMode").value,
     confirmPolicy: $("s-confirmPolicy").value,
@@ -960,7 +962,7 @@ async function downloadScanSummary(statusId) {
     link.download = "visionvault-scan-" + Date.now() + ".json";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showStatus(statusId, "success", "Scan summary downloaded.");
+    showStatus(statusId, "success", "Scan summary download requested.");
   } catch {
     showStatus(statusId, "error", "Unable to generate the scan summary.");
   }
@@ -1984,6 +1986,17 @@ let auditSummary = {};
 
 function renderAudit() {
   const listEl = $("auditList");
+  $("opsScan").textContent = currentScanData ?
+    (currentScanData.piiCount ?? "Unknown") + " regions · " + (currentScanData.timings?.total ?? "—") + " ms" : "No scan yet";
+  $("opsMode").textContent = $("s-plannerMode").selectedOptions[0]?.textContent || "Unavailable";
+  const last = auditEntries.find(item => item.outcome === "ok" && item.tier);
+  $("opsProvider").textContent = last ? (last.tier === "mock" ? "Rules" : last.tier) + " · " + fmtClock(last.at) : "No response yet";
+  chrome.permissions.getAll().then(p => {
+    $("opsAccess").textContent = [...p.permissions, ...p.origins].join(", ");
+  }).catch(error => { $("opsAccess").textContent = "Unavailable — " + error.message; });
+  chrome.storage.local.get("blockedEvents").then(({blockedEvents = []}) => {
+    $("opsBlocked").textContent = blockedEvents.length ? blockedEvents.length + " · latest " + fmtClock(blockedEvents[0].at) : "No events yet";
+  });
   $("auditCount").textContent = auditSummary.count || 0;
   $("auditBytes").textContent = fmtBytes(auditSummary.bytes || 0);
   const hosts = [...new Set((auditSummary.destinations || []).map((destination) => {
@@ -2000,7 +2013,7 @@ function renderAudit() {
   const entries = auditEntries.filter((entry) => {
     const hasImage = Boolean(entry.imageBytes || entry.image || entry.imageDropped);
     const matchesPayload = payload === "all" || (payload === "image" ? hasImage : !hasImage);
-    return matchesPayload && [entry.task, entry.url].some((value) => String(value || "").toLowerCase().includes(query));
+    return matchesPayload && [entry.task, entry.url, entry.tier, entry.outcome].some((value) => String(value || "").toLowerCase().includes(query));
   });
   $("auditCountVisible").textContent = auditEntries.length ? `${entries.length} of ${auditEntries.length} requests` : "";
   if (!entries.length) {
@@ -2043,6 +2056,8 @@ function renderAudit() {
           <dt>Elements described</dt><dd>${esc(String(e.marks || 0))}</dd>
           <dt>Round trip</dt><dd>${e.durationMs ? esc(e.durationMs) + " ms" : "-"}</dd>
           <dt>Answered by</dt><dd>${esc(e.tier || "-")}</dd>
+          <dt>Provider attempts</dt><dd>${esc((e.attempts || []).join(" → ") || "Unavailable")}</dd>
+          <dt>Reported tokens</dt><dd>${esc(e.usage ? JSON.stringify(e.usage) : "Unavailable")}</dd>
           <dt>Outcome</dt><dd>${err ? esc(e.error || "error") : "ok"}</dd>
         </dl>
         ${vault}
@@ -2077,6 +2092,7 @@ $("clearAudit").addEventListener("click", async () => {
     if (!response?.ok) throw new Error();
     $("auditSearch").value = "";
     $("auditPayload").value = "all";
+    await chrome.storage.local.remove("blockedEvents");
     auditEntries = [];
     auditSummary = {};
     renderAudit();

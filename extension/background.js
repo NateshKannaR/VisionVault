@@ -487,7 +487,7 @@ async function scanTab(tabId, windowId, settings, retries = SCAN_ATTEMPT_DELAYS_
     }
 
     const result = await scanAndRedact(tabId, windowId || tab.windowId, {
-      redactMode: settings.redactMode || "black",
+      redactMode: "black",
       viewportWidth: pageInfo.viewport_width || tab.width,
       viewportHeight: pageInfo.viewport_height || tab.height,
       devicePixelRatio: pageInfo.device_pixel_ratio || 1,
@@ -589,12 +589,30 @@ async function callServer(payload, serverUrl, serverToken) {
       redactionVerified: payload.redactionVerified === true,
       redactedImage: payload.image || "",
     };
-    VisionVaultPrivacyFirewall.assertSafeTransmission(verifiedBody);
-    const { redactionVerified, redactedImage, ...metadata } = verifiedBody;
-    if (PromptScrubber.scrub(JSON.stringify(metadata)).matches.length) {
-      throw new Error("Pattern detection blocked sensitive text in the planner request.");
+    try {
+      VisionVaultPrivacyFirewall.assertSafeTransmission(verifiedBody);
+      const { redactionVerified, redactedImage, ...metadata } = verifiedBody;
+      const terms = ((await getSettings()).blockTerms || "").toLowerCase().split(/\r?\n/).map(t => t.trim()).filter(Boolean);
+      const inspect = value => {
+        if (typeof value === "string") {
+          if (terms.some(term => value.toLowerCase().includes(term))) throw new Error("Custom privacy policy blocked planner metadata.");
+          if (PromptScrubber.scrub(value).matches.length || PromptScrubber.detectPromptInjection(value).detected)
+            throw new Error("Pattern detection blocked sensitive text in the planner request.");
+        } else if (value && typeof value === "object") {
+          for (const [key, child] of Object.entries(value)) { inspect(key); inspect(child); }
+        }
+      };
+      inspect(metadata);
+      bodyData.redactedImage = redactedImage;
+    } catch (error) {
+      error.privacyBlocked = true;
+      try {
+        const { blockedEvents = [] } = await chrome.storage.local.get("blockedEvents");
+        await chrome.storage.local.set({ blockedEvents: [{at: new Date().toISOString(),
+          reason: error.message.startsWith("Custom") ? "policy" : "privacy check"}, ...blockedEvents].slice(0, 100) });
+      } catch (storageError) { console.warn("Blocked event could not be stored"); }
+      throw error;
     }
-    bodyData.redactedImage = redactedImage;
     const streamUrl = connection.step;
     // Serialised once and reused, so what the audit log records is literally the string that
     // was transmitted rather than a re-serialisation that could differ from it.
@@ -703,6 +721,7 @@ function localRulesPlan(sess) {
   return TaskPlanner.planNextAction({
     task: sess.task,
     parsed: sess.parsedTask,
+    missionEvidence: sess.missionEvidence,
     marks: sess.marks,
     filledIds: sess.filledIds,
     pageInfo: sess.pageInfo,
@@ -727,7 +746,7 @@ function assessClickRisk(resp, sess) {
   // Only gate on the element's own label — that is what the user sees and what the action
   // actually targets. The model's reasoning is prose and fires too many false positives
   // ("proceed with filling", "save the date", "verify the city") to be a reliable signal.
-  if (role === "input:submit") {
+  if (resp.isSubmit || role === "input:submit" || /^(send|commit|delete|publish|transfer|pay|submit|register|add mission)\b/i.test(label.trim())) {
     return { needsConfirm: true, reason: "This control submits a form." };
   }
   if (label && RISKY_CLICK_RE.test(label)) {
@@ -1349,9 +1368,12 @@ async function phaseRun() {
       // yardstick the guard uses when the cloud planner stops early or repeats itself.
       const strict = session.settings?.plannerMode === "strict";
       if (strict && session.settings.airGapped) return finish({ error: "AI required but network disabled." });
+      if (session.parsedTask?.wantsMissionSync && /^https:\/\/(?:www\.)?isro\.gov\.in\//i.test(session.pageInfo?.url))
+        session.missionEvidence = await msgTab(session.tabId, {type: "MISSION_EVIDENCE"}, {frameId: 0});
       let deterministic = null;
       try { if (!strict) deterministic = localRulesPlan(session); } catch (e) { console.warn("[agent] local plan failed:", e); }
 
+      if (deterministic?.action === "unavailable") return finish({ error: deterministic.reasoning });
       // A search task with nothing to type into: reveal the site's search box first.
       // Skip this for booking tasks — they use city pickers, not a single search box.
       if (!strict && !session.parsedTask?.wantsBook &&
@@ -1502,7 +1524,7 @@ async function phaseRun() {
       // human, which can take seconds on a page that is still settling, so record what the
       // action was aiming at as well - see phaseConfirm.
       const pendingMark = (session.marks || []).find((m) => m.id === resp.mark_id);
-      session.lastAction = { ...resp, _targetLabel: pendingMark?.label || null,
+      session.lastAction = { ...resp, _page: session.pageInfo?.url, _expires: Date.now() + 60000, _targetLabel: pendingMark?.label || null,
                              _targetRole: pendingMark?.role || null };
       if (!verdict.reason) {
         notifyPopup({
@@ -1559,18 +1581,16 @@ async function phaseRun() {
         }
         session.lastNavUrl = resp.value;
         const currentUrl = session.pageInfo?.url || "";
-        const isFromIsroToPortal = /isro\.gov\.in/i.test(currentUrl) && /localhost|127\.0\.0\.1|hr-portal|employee-portal|isrovisionvault/i.test(resp.value);
-        if (isFromIsroToPortal) {
-          notifyPopup({ type: "step", step: session.stepCount, status: "✓ [Privacy Contrast] Verified official telemetry from isro.gov.in (0 unredacted secrets sent). Returning to local demo portal…" });
-          await new Promise(r => setTimeout(r, 1500));
-        } else {
-          notifyPopup({ type: "step", step: session.stepCount, status: "Navigating to " + resp.value });
-        }
+        const dest = new URL(resp.value);
+        if (dest.username || dest.password || !(dest.protocol === "https:" ||
+            (dest.protocol === "http:" && ["localhost","127.0.0.1"].includes(dest.hostname))))
+          return finish({ error: "Unsafe navigation blocked." });
+        notifyPopup({ type: "step", step: session.stepCount, status: "Navigating to " + dest.origin });
+        await chrome.tabs.update(session.tabId, { url: resp.value });
         session.actionLog.push({ action: "navigate", value: resp.value, serverMs, ok: true });
         session.progress.navigated = true;
         guard.record("navigate", null, resp.value, true);
         guard.resetStall();
-        chrome.tabs.update(session.tabId, { url: resp.value });
         await withDeadlineSoft(waitForTabLoad(session.tabId, 15000, resp.value),
                                Math.max(10000, stepDeadline - Date.now()), "navigation");
         await dismissOverlaysOnce();
@@ -1605,7 +1625,7 @@ async function phaseRun() {
           const existing = await getVault();
           const merged = Object.assign({}, existing || {}, result.fields);
           if (typeof VaultManager !== "undefined" && typeof VaultManager.saveVault === "function") {
-            await VaultManager.saveVault(merged);
+            if (!await VaultManager.saveVault(merged)) throw new Error("Vault storage unavailable.");
           } else {
             throw new Error("Encrypted vault unavailable.");
           }
@@ -1850,6 +1870,10 @@ async function phaseRun() {
 
       // ── press_key ──
       if (actionType === "press_key") {
+        if (/^enter$/i.test(resp.value || "Enter") && pendingMark?.role !== "input:search") {
+          return { done: false, needsConfirm: true, confirmReason: "Enter may submit this form or send a message.",
+            action: resp, actionLog: session.actionLog, progress: session.progress };
+        }
         const exec = await withDeadlineSoft(
           executeMarkAction("press_key", resp.mark_id, resp.value || "Enter"), 15000, "press_key",
           { ok: false, error: "press_key timed out." });
@@ -2174,29 +2198,16 @@ async function phaseConfirm() {
   agentBusy = true;
   let exec;
   try {
-    exec = await executeMarkAction(actionType, pending.mark_id, pending.value);
-
-    // The element can move or be re-rendered while the confirmation dialog is open - the whole
-    // point of the dialog is that a human takes their time over it. Observed on an Amazon
-    // results page: "Target element 7523838 is no longer visible" every time, so the safety
-    // gate was effectively a dead end - approve, and nothing happened.
-    //
-    // Re-resolve by what the user was actually shown ("add to cart"), not by an id that
-    // encodes a position the page has since changed. Only the approved label and role are
-    // accepted, so this cannot silently click something else.
-    if (!exec?.ok && pending._targetLabel && /no longer visible|not found|no element/i.test(exec?.error || "")) {
-      await rescanCurrentTab(false, "confirm-retarget");
-      const again = (session.marks || []).find(
-        (m) => (m.label || "") === pending._targetLabel &&
-               (!pending._targetRole || m.role === pending._targetRole));
-      if (again && again.id !== pending.mark_id) {
-        console.log(`[agent] approved target moved; re-resolved "${pending._targetLabel}" -> ${again.id}`);
-        notifyPopup({ type: "step", step: session.stepCount,
-                      status: "The page moved while you were deciding — found the same control again." });
-        pending.mark_id = again.id;
-        exec = await executeMarkAction(actionType, again.id, pending.value);
-      }
+    const tab = await chrome.tabs.get(session.tabId);
+    if (!tab.active || tab.pendingUrl || Date.now() > pending._expires ||
+        tab.url.split(/[?#]/)[0] !== pending._page || !pending._targetLabel) {
+      session.lastAction = null;
+      throw new Error("Approval expired or target unavailable. Scan the page again.");
     }
+    if (!await rescanCurrentTab(false, "confirm-target") || !session.marks.some(m =>
+        m.id === pending.mark_id && m.label === pending._targetLabel && m.role === pending._targetRole))
+      throw new Error("Target changed. Scan the page again.");
+    exec = await executeMarkAction(actionType, pending.mark_id, pending.value);
 
     if (exec?.ok) session.filledIds.push(pending.mark_id);
     session.lastAction = null;

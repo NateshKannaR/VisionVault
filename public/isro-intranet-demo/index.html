@@ -172,6 +172,19 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent);}
   </div>
 
   <main class="main" id="workspace-content" tabindex="-1">
+    <aside style="padding:10px;background:#13293b;color:#d0f3ff;font-size:14px;line-height:1.5" role="note">Fictional training portal · Synthetic records only · No ISRO affiliation.
+      <span id="syncScope">Browser storage only. Server sync unavailable.</span>
+    </aside>
+    <script>
+    async function demoRequest(url, options) {
+      if (!["localhost", "127.0.0.1"].includes(location.hostname)) throw new Error("Static demo");
+      const response = await fetch(url, options);
+      document.getElementById("syncScope").textContent = response.ok ?
+        "Local demo API responded. Verify individual saves." : "Sync unavailable — HTTP " + response.status;
+      if (!response.ok) throw new Error("Demo API " + response.status);
+      return response;
+    }
+    </script>
 
     <div class="page active" id="page-messages">
       <div class="workspace-chat-title"><h1 class="page-title" tabindex="-1">Secure messages</h1></div>

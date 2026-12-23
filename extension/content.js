@@ -1589,6 +1589,23 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
+  if (msg.type === "MISSION_EVIDENCE") {
+    if (!["https://www.isro.gov.in", "https://isro.gov.in"].includes(location.origin)) {
+      sendResponse(null);
+      return;
+    }
+    const fields = {};
+    const keys = new Set("mission_name centre mandate crew_count orbit duration recovery vehicle crew_module service_module ces lss tps precursor training milestone contact satellite_name mission_id launch_date orbit_type".split(" "));
+    for (const row of document.querySelectorAll("table tr")) {
+      if (row.cells.length !== 2 || !row.getClientRects().length) continue;
+      const key = row.cells[0].innerText.trim().toLowerCase().replace(/:$/, "").replace(/\s+/g, "_");
+      const value = row.cells[1].innerText.trim();
+      if (keys.has(key) && value && value.length <= 320 && !PromptScrubber.detectPromptInjection(value).detected)
+        fields[key] = value;
+    }
+    sendResponse({url: location.origin + location.pathname, at: Date.now(), fields});
+    return;
+  }
   if (msg.type === "GET_PAGE_INFO") {
     sendResponse(getPageInfo());
     return true;

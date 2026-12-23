@@ -2083,6 +2083,19 @@ body.mode-redacted .datablock {
 
   <!-- Main Content Area -->
   <main class="main" id="workspace-content" tabindex="-1">
+    <aside style="padding:10px;background:#13293b;color:#d0f3ff;font-size:14px;line-height:1.5" role="note">Fictional training portal · Synthetic records only · No ISRO affiliation.
+      <span id="syncScope">Browser storage only. Server sync unavailable.</span>
+    </aside>
+    <script>
+    async function demoRequest(url, options) {
+      if (!["localhost", "127.0.0.1"].includes(location.hostname)) throw new Error("Static demo");
+      const response = await fetch(url, options);
+      document.getElementById("syncScope").textContent = response.ok ?
+        "Local demo API responded. Verify individual saves." : "Sync unavailable — HTTP " + response.status;
+      if (!response.ok) throw new Error("Demo API " + response.status);
+      return response;
+    }
+    </script>
 
     <!-- Overview / Mission Operations Console Tab -->
     <div class="page active" id="page-overview">
@@ -3088,14 +3101,14 @@ function escapeMessageHtml(value) {
   })[char]);
 }
 if (["localhost", "127.0.0.1"].includes(location.hostname)) {
-  fetch("/api/me").then((response) => {
+  demoRequest("/api/me").then((response) => {
     if (response.ok && response.headers.get("content-type")?.startsWith("application/json")) {
       document.getElementById("local-session-bar").hidden = false;
     }
   }).catch(() => {});
 }
 document.getElementById("fixture-logout").addEventListener("click", async () => {
-  await fetch("/api/logout", { method: "POST" });
+  await demoRequest("/api/logout", { method: "POST" });
   location.assign("/login.html");
 });
 
@@ -3105,7 +3118,7 @@ async function loadEmpMessages(){
   const key = "isro_chat_hr_" + currentEmp;
   let msgs = JSON.parse(localStorage.getItem(key) || "[]");
   try {
-    const response = await fetch(`/api/state?emp=${currentEmp}`);
+    const response = await demoRequest(`/api/state?emp=${currentEmp}`);
     if (response.ok) {
       const data = await response.json();
       if (data.messages && data.messages.length) {
@@ -3203,7 +3216,7 @@ async function empSend(){
   const enc = await encryptMsg(text);
   const empObj = EMPLOYEES_DATA[currentEmp];
   try {
-    const response = await fetch("/api/messages", {
+    const response = await demoRequest("/api/messages", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ from: "EMP", enc, empId: empObj.id, empInitials: currentEmp })
@@ -3224,7 +3237,7 @@ async function empSend(){
 
 async function clearEmployeeChat(){
   if (!confirm(`Reset and refresh mission transmission for ${EMPLOYEES_DATA[currentEmp].name}?`)) return;
-  try { await fetch(`/api/messages?emp=${currentEmp}`, { method: "DELETE" }); } catch {}
+  try { await demoRequest(`/api/messages?emp=${currentEmp}`, { method: "DELETE" }); } catch {}
   localStorage.removeItem("isro_chat_hr_" + currentEmp);
   lastEmpMsgsJson = "";
   loadEmpMessages();
@@ -3232,7 +3245,7 @@ async function clearEmployeeChat(){
 
 async function clearEmployeeForms(){
   if (!confirm(`Clear all submitted database records for ${EMPLOYEES_DATA[currentEmp].name}?`)) return;
-  try { await fetch(`/api/forms?emp=${currentEmp}`, { method: "DELETE" }); } catch {}
+  try { await demoRequest(`/api/forms?emp=${currentEmp}`, { method: "DELETE" }); } catch {}
   FORMS.forEach(f => localStorage.removeItem(`isro_form_${currentEmp}_${f}`));
   document.querySelectorAll("#page-form-hr input,#page-form-hr textarea,#page-form-payroll input,#page-form-payroll textarea,#page-form-it input,#page-form-it textarea,#page-form-housing input,#page-form-housing textarea,#page-form-medical input,#page-form-medical textarea").forEach(el => {
     if (!el.readOnly) el.value = "";
@@ -3252,7 +3265,7 @@ function updateProgress(){
     if (t) t.style.display = localStorage.getItem(`isro_form_${currentEmp}_${f}`) ? "inline" : "none";
   });
   const ovSync = document.getElementById("ov-sync-summary");
-  if (ovSync) ovSync.textContent = done > 0 ? `${done} of 6 Synced` : "Ready for Ingestion";
+  if (ovSync) ovSync.textContent = done > 0 ? `${done} of 6 local` : "Ready for Ingestion";
 }
 
 function resetAllPortalRecords() {
@@ -3261,7 +3274,7 @@ function resetAllPortalRecords() {
 
 function submitForm(id){
   localStorage.setItem(`isro_form_${currentEmp}_${id}`, "1");
-  fetch("/api/forms", {
+  demoRequest("/api/forms", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ formId: id, empInitials: currentEmp })

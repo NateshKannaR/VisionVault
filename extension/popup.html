@@ -729,6 +729,13 @@
       <h1>Privacy activity</h1>
       <p class="hint">Review planner requests recorded in this browser.</p>
     </div>
+    <div class="ops-grid" aria-live="polite">
+      <div>Last panel scan<strong id="opsScan">No scan yet</strong></div>
+      <div>Blocked requests<strong id="opsBlocked">No events yet</strong></div>
+      <div>Planning mode<strong id="opsMode">Checking…</strong></div>
+      <div>Last response<strong id="opsProvider">No response yet</strong></div>
+    </div>
+    <details class="ops-access"><summary>Browser permissions</summary><p id="opsAccess"></p></details>
     <div class="audit-summary" id="auditSummary">
       <div class="audit-stat">
         <span class="audit-stat-n" id="auditCount">0</span>
@@ -835,8 +842,6 @@
         <label class="field-label" for="s-redactMode">Redaction style</label>
         <select class="input" id="s-redactMode">
           <option value="black">Solid black — highest assurance</option>
-          <option value="blur">Mosaic blur — keeps layout readable</option>
-          <option value="synthetic">Synthetic avatar &amp; badges — cleanest preview</option>
         </select>
       </div>
 
@@ -885,6 +890,9 @@
     <fieldset class="settings-group">
       <legend>Planner connection</legend>
       <div class="field">
+        <label class="field-label" for="s-blockTerms">Block planner metadata containing these terms</label>
+        <textarea class="input" id="s-blockTerms" maxlength="1000" rows="3" placeholder="One literal per line"></textarea>
+        <p>Case insensitive. Terms are stored locally in plain text. Use labels, never passwords.</p>
         <label class="field-label" for="s-serverUrl">Planning server</label>
         <input class="input" id="s-serverUrl" type="text" value="http://127.0.0.1:8000/api/agent/step" />
         <p class="hint">Remote planners require HTTPS and a token.</p>

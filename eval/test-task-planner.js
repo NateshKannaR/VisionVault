@@ -988,6 +988,34 @@ is(demoStep2.mark_id, 10, 'targets satellite name input');
 is(demoStep2.use_vault_field, 'satellite_name', 'uses vault field satellite_name');
 
 // 7. Cross-Site Autonomous Intelligence Sync: isro.gov.in -> Local ISRO Mission Panel
+const missionFixture = {
+          mission_name:   "Gaganyaan",
+          centre:         "HSFC (Human Space Flight Centre), Bengaluru",
+          mandate:        "Spearhead ISRO's Gaganyaan programme through co-ordinated efforts across centres, labs, academia & industries",
+          crew_count:     "3 members",
+          orbit:          "400 km Low Earth Orbit",
+          duration:       "3 days",
+          recovery:       "Indian sea waters",
+          vehicle:        "Human Rated LVM3 (HLVM3)",
+          crew_module:    "Habitable space with Earth-like environment, pressurized metallic inner structure & TPS",
+          service_module: "Unpressurized structure containing thermal, propulsion & power systems",
+          ces:            "Crew Escape System powered by quick acting, high burn rate solid motors",
+          lss:            "Life Support System providing Earth-like environment to crew in space",
+          tps:            "Thermal Protection System designed for re-entry to ensure safety till touchdown",
+          precursor:      "Integrated Air Drop Test (IADT), Pad Abort Test (PAT), Test Vehicle (TV) flights",
+          training:       "Astronaut Training Facility (Bengaluru): Classroom, Physical Fitness, Simulator, Flight suit, Aero-medical & Yoga",
+          milestone:      "Test vehicle for characterisation of Crew Escape System ready at SDSC",
+          contact:        "ISRO Headquarters, Antariksh Bhavan, New BEL Road, Bengaluru-560094 | +91 80 22172294"
+        };
+
+
+function planFixture(input) {
+  const nisar = input.parsed.mission === "nisar";
+  const url = "https://www.isro.gov.in/" + (nisar ? "Mission_GSLVF16_NISAR.html" : "Gaganyaan.html");
+  return planNextAction({...input, missionEvidence: {url, fields: {...missionFixture,
+    satellite_name: nisar ? "NISAR (NASA-ISRO SAR)" : "Gaganyaan TV-D1 Crew Module",
+    vehicle: "GSLV-F16", launch_date: "2025-07-30"}}});
+}
 const syncTask = 'fetch Gaganyaan mission details from isro.gov.in and register in ISRO Panel';
 const syncParsed = TaskPlanner.parseTask(syncTask);
 is(syncParsed.site, 'isro', 'sync task site is isro');
@@ -995,7 +1023,7 @@ is(syncParsed.mission, 'gaganyaan', 'sync task mission is gaganyaan');
 is(syncParsed.wantsMissionSync, true, 'sync task wantsMissionSync is true');
 
 // Step 1: Navigate to official ISRO website
-const syncStep1 = planNextAction({
+const syncStep1 = planFixture({
   task: syncTask,
   parsed: syncParsed,
   pageInfo: { url: 'https://google.com' },
@@ -1006,7 +1034,7 @@ is(syncStep1.action, 'navigate', 'sync step 1 navigates to isro.gov.in');
 is(syncStep1.value, 'https://www.isro.gov.in', 'navigates to https://www.isro.gov.in');
 
 // Step 2: On isro.gov.in, inspect Gaganyaan milestone link
-const syncStep2 = planNextAction({
+const syncStep2 = planFixture({
   task: syncTask,
   parsed: syncParsed,
   pageInfo: { url: 'https://www.isro.gov.in' },
@@ -1019,7 +1047,7 @@ is(syncStep2.action, 'click', 'sync step 2 clicks Gaganyaan telemetry link on is
 is(syncStep2.mark_id, 101, 'targets Gaganyaan mark on isro.gov.in');
 
 // Step 3: Telemetry captured, transition to local ISRO Panel
-const syncStep3 = planNextAction({
+const syncStep3 = planFixture({
   task: syncTask,
   parsed: syncParsed,
   pageInfo: { url: 'https://www.isro.gov.in/Gaganyaan.html' },
@@ -1030,7 +1058,7 @@ is(syncStep3.action, 'navigate', 'sync step 3 transitions to local ISRO HR Missi
 is(syncStep3.value, 'http://localhost:3000/hr-portal.html', 'navigates to http://localhost:3000/hr-portal.html');
 
 // Step 4: On local ISRO panel, open Add New Mission tab
-const syncStep4 = planNextAction({
+const syncStep4 = planFixture({
   task: syncTask,
   parsed: syncParsed,
   pageInfo: { url: 'http://localhost:3000/hr-portal.html' },
@@ -1044,7 +1072,7 @@ is(syncStep4.action, 'click', 'sync step 4 clicks Add New Mission tab in registr
 is(syncStep4.mark_id, 202, 'targets Add New Mission tab mark');
 
 // Step 5: Autofill live telemetry: Satellite Name
-const syncStep5 = planNextAction({
+const syncStep5 = planFixture({
   task: syncTask,
   parsed: syncParsed,
   pageInfo: { url: 'http://localhost:3000/hr-portal.html' },
@@ -1065,7 +1093,7 @@ is(syncStep5.mark_id, 301, 'targets Satellite Name input');
 is(syncStep5.value, 'Gaganyaan TV-D1 Crew Module', 'fills extracted Gaganyaan satellite name');
 
 // Step 6: Autofill Zero-PII Vault credentials for Operator on duty
-const syncStep6 = planNextAction({
+const syncStep6 = planFixture({
   task: syncTask,
   parsed: syncParsed,
   pageInfo: { url: 'http://localhost:3000/hr-portal.html' },
@@ -1082,7 +1110,7 @@ is(syncStep6.mark_id, 305, 'targets operator input mark');
 is(syncStep6.use_vault_field, 'operator', 'uses vault field operator');
 
 // Step 7: Submit synchronized mission form
-const syncStep7 = planNextAction({
+const syncStep7 = planFixture({
   task: syncTask,
   parsed: syncParsed,
   pageInfo: { url: 'http://localhost:3000/hr-portal.html' },
@@ -1095,7 +1123,7 @@ is(syncStep7.action, 'click', 'sync step 7 clicks Add Mission to Registry button
 is(syncStep7.mark_id, 308, 'targets Add Mission button mark');
 
 // Step 8: Completes with verified Zero-PII registry sync
-const syncStep8 = planNextAction({
+const syncStep8 = planFixture({
   task: syncTask,
   parsed: syncParsed,
   pageInfo: { url: 'http://localhost:3000/hr-portal.html' },
@@ -1111,7 +1139,7 @@ is(nisarParsed.wantsMissionSync, true, 'nisar task wantsMissionSync is true');
 is(nisarParsed.mission, 'nisar', 'nisar task mission defaults to nisar');
 
 // Step 1: Navigate to ISRO website
-const nisarStep1 = planNextAction({
+const nisarStep1 = planFixture({
   task: nisarTask,
   parsed: nisarParsed,
   pageInfo: { url: 'https://google.com' },
@@ -1122,7 +1150,7 @@ is(nisarStep1.action, 'navigate', 'nisar step 1 navigates to isro.gov.in');
 is(nisarStep1.value, 'https://www.isro.gov.in', 'nisar step 1 navigates to https://www.isro.gov.in');
 
 // Step 2: Click NISAR mission link
-const nisarStep2 = planNextAction({
+const nisarStep2 = planFixture({
   task: nisarTask,
   parsed: nisarParsed,
   pageInfo: { url: 'https://www.isro.gov.in' },
@@ -1135,7 +1163,7 @@ is(nisarStep2.action, 'click', 'nisar step 2 clicks NISAR mission link');
 is(nisarStep2.mark_id, 101, 'targets NISAR mark on isro.gov.in');
 
 // Step 3: Transition to employee portal mission dashboard after data captured
-const nisarStep3 = planNextAction({
+const nisarStep3 = planFixture({
   task: nisarTask,
   parsed: nisarParsed,
   pageInfo: { url: 'https://www.isro.gov.in/Mission_GSLVF16_NISAR.html' },
@@ -1145,7 +1173,7 @@ const nisarStep3 = planNextAction({
 is(nisarStep3.action, 'navigate', 'nisar step 3 navigates to local mission dashboard');
 
 // Step 5: Fill Satellite Name with NISAR data
-const nisarStep5 = planNextAction({
+const nisarStep5 = planFixture({
   task: nisarTask,
   parsed: nisarParsed,
   pageInfo: { url: 'http://localhost:3000/employee-portal.html' },
@@ -1164,7 +1192,7 @@ is(nisarStep5.mark_id, 301, 'targets Satellite Name input');
 is(nisarStep5.value, 'NISAR (NASA-ISRO SAR)', 'fills NISAR satellite name');
 
 // Step 6: Fill Launch Date
-const nisarStep6 = planNextAction({
+const nisarStep6 = planFixture({
   task: nisarTask,
   parsed: nisarParsed,
   pageInfo: { url: 'http://localhost:3000/employee-portal.html' },
@@ -1181,7 +1209,7 @@ is(nisarStep6.mark_id, 303, 'targets Launch Date input');
 is(nisarStep6.value, '2025-07-30', 'fills NISAR launch date 2025-07-30');
 
 // Step 7: Fill Launch Vehicle with GSLV-F16
-const nisarStep7 = planNextAction({
+const nisarStep7 = planFixture({
   task: nisarTask,
   parsed: nisarParsed,
   pageInfo: { url: 'http://localhost:3000/employee-portal.html' },
@@ -1196,7 +1224,7 @@ is(nisarStep7.mark_id, 305, 'targets Launch Vehicle input');
 is(nisarStep7.value, 'GSLV-F16', 'fills GSLV-F16 as launch vehicle');
 
 // Step 8: Submit mission to dashboard
-const nisarStep8 = planNextAction({
+const nisarStep8 = planFixture({
   task: nisarTask,
   parsed: nisarParsed,
   pageInfo: { url: 'http://localhost:3000/employee-portal.html' },
@@ -1209,7 +1237,7 @@ is(nisarStep8.action, 'click', 'nisar step 8 clicks Add Mission to Registry');
 is(nisarStep8.mark_id, 306, 'targets Add Mission button');
 
 // Step 9: Done after submission
-const nisarStep9 = planNextAction({
+const nisarStep9 = planFixture({
   task: nisarTask,
   parsed: nisarParsed,
   pageInfo: { url: 'http://localhost:3000/employee-portal.html' },
@@ -1227,21 +1255,21 @@ is(gyParsed.mission, 'gaganyaan', 'gy task mission is gaganyaan');
 is(gyParsed.siteUrl, 'https://www.isro.gov.in/Gaganyaan.html', 'gy task siteUrl points to Gaganyaan.html');
 
 // Step 1: Navigate to isro.gov.in/Gaganyaan.html
-const gyStep1 = planNextAction({
+const gyStep1 = planFixture({
   task: gyTask, parsed: gyParsed,
   pageInfo: { url: 'https://google.com' }, marks: [], progress: {}
 });
 is(gyStep1.action, 'navigate', 'gy step 1 navigates to isro.gov.in');
 
 // Step 2: On Gaganyaan page, already have data → navigate to employee portal
-const gyStep2 = planNextAction({
+const gyStep2 = planFixture({
   task: gyTask, parsed: gyParsed,
   pageInfo: { url: 'https://www.isro.gov.in/Gaganyaan.html' }, marks: [], progress: { missionInspected: true }
 });
 is(gyStep2.action, 'navigate', 'gy step 2 navigates to local employee portal');
 
 // Step 3: On employee portal — click DB6 nav item
-const gyStep3 = planNextAction({
+const gyStep3 = planFixture({
   task: gyTask, parsed: gyParsed,
   pageInfo: { url: 'http://localhost:3000/employee-portal.html' },
   marks: [
@@ -1257,7 +1285,7 @@ is(gyStep3.mark_id, 101, 'targets Mission Name input');
 is(gyStep3.value, 'Gaganyaan', 'fills "Gaganyaan" as mission name');
 
 // Step 4: Fill Mandate & Lead Centre
-const gyStep4 = planNextAction({
+const gyStep4 = planFixture({
   task: gyTask, parsed: gyParsed,
   pageInfo: { url: 'http://localhost:3000/employee-portal.html' },
   marks: [
@@ -1271,7 +1299,7 @@ is(gyStep4.mark_id, 102, 'targets Mandate & Lead Centre input');
 is(gyStep4.value, 'HSFC (Human Space Flight Centre), Bengaluru', 'fills HSFC as lead centre');
 
 // Step 5: Fill Primary Mandate
-const gyStep5 = planNextAction({
+const gyStep5 = planFixture({
   task: gyTask, parsed: gyParsed,
   pageInfo: { url: 'http://localhost:3000/employee-portal.html' },
   marks: [
@@ -1284,7 +1312,7 @@ is(gyStep5.action, 'type', 'gy step 5 fills Primary Mandate');
 is(gyStep5.mark_id, 103, 'targets Primary Mandate input');
 
 // Step 6: Fill Crew Members
-const gyStep6 = planNextAction({
+const gyStep6 = planFixture({
   task: gyTask, parsed: gyParsed,
   pageInfo: { url: 'http://localhost:3000/employee-portal.html' },
   marks: [
@@ -1298,7 +1326,7 @@ is(gyStep6.mark_id, 104, 'targets Crew Members input');
 is(gyStep6.value, '3 members', 'fills 3 members as crew');
 
 // Step 7: Submit Gaganyaan form
-const gyStep7 = planNextAction({
+const gyStep7 = planFixture({
   task: gyTask, parsed: gyParsed,
   pageInfo: { url: 'http://localhost:3000/employee-portal.html' },
   marks: [
@@ -1310,7 +1338,7 @@ is(gyStep7.action, 'click', 'gy step 7 clicks Commit Gaganyaan Database Record')
 is(gyStep7.mark_id, 999, 'targets Commit Gaganyaan button');
 
 // Step 8: Done
-const gyStep8 = planNextAction({
+const gyStep8 = planFixture({
   task: gyTask, parsed: gyParsed,
   pageInfo: { url: 'http://localhost:3000/employee-portal.html' },
   marks: [],
@@ -1318,6 +1346,9 @@ const gyStep8 = planNextAction({
 });
 is(gyStep8.action, 'done', 'gy step 8 reports done after Gaganyaan DB6 sync complete');
 
+
+is(planNextAction({task: gyTask, parsed: gyParsed, marks: [], progress: {missionInspected:true},
+  pageInfo:{url:"https://www.isro.gov.in/Gaganyaan.html"}}).action, "unavailable", "missing source cannot invent data");
 // Database 3 Telemetry Field Vault Key Preservation & Resolution
 const db3Task = "fill database 3";
 const db3Parsed = parseTask(db3Task);

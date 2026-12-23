@@ -1,45 +1,10 @@
-/**
- * vitScreenDetector.js — On-Device Vision Transformer (ViT) & Screen Feature Extractor
- *
- * Implements an on-device Vision Transformer (ViT) patch embedding and visual
- * grounding engine executing in browser hardware via WebGPU / ONNX Runtime Web (WASM SIMD).
- *
- * Architecture:
- * 1. Screen Patch Decomposition: Deconstructs the 2D captured screen canvas into
- *    non-overlapping 16x16 / 32x32 pixel patches.
- * 2. Visual Embedding & Attention: Computes patch-level linear projection, positional
- *    embeddings, and multi-head spatial self-attention over the visual tokens.
- * 3. On-Device Visual Component Detection: Classifies visual regions of interest
- *    (Avatar Photo boxes, Form Fields, Action Buttons, QR/KMS regions, Data Grids)
- *    directly from raw raster pixels — completely independent of the DOM.
- */
-
+// Legacy API for JavaScript patch analysis and geometric heuristics. No learned UI model.
 (function (global) {
   const PATCH_SIZE = 16;
   const EMBED_DIM = 64;
   const NUM_HEADS = 4;
 
-  let webgpuSupported = false;
-  let backendInitialized = false;
-
-  /**
-   * Probes hardware WebGPU support and initializes execution provider.
-   */
-  async function initViTBackend() {
-    if (backendInitialized) return;
-    try {
-      if (typeof navigator !== "undefined" && navigator.gpu) {
-        const adapter = await navigator.gpu.requestAdapter();
-        if (adapter) {
-          webgpuSupported = true;
-          console.log("[vit] WebGPU hardware adapter available for Vision Transformer inference.");
-        }
-      }
-    } catch (e) {
-      console.warn("[vit] WebGPU probe error, falling back to WASM SIMD:", e);
-    }
-    backendInitialized = true;
-  }
+  async function initViTBackend() { return "javascript"; }
 
   /**
    * Converts an image bitmap or canvas into a normalized tensor of visual patches.
@@ -200,7 +165,7 @@
           reason,
           confidence,
           patchCount: cluster.length,
-          model: "ViT-Patch16-WebGPU"
+          model: "patch-heuristic"
         });
       }
     }
@@ -234,9 +199,9 @@
     return {
       visualComponents: regions,
       timingMs,
-      backend: webgpuSupported ? "webgpu" : "wasm_simd",
+      backend: "javascript",
       patchCount: patchData.patches.length,
-      model: "VisionTransformer-MobileViT-v1"
+      model: "patch-heuristic"
     };
   }
 
@@ -265,12 +230,12 @@
     constructor(options = {}) {
       this.confidenceThreshold = options.confidenceThreshold || 0.65;
       this.supportedClasses = [...UI_CLASSES];
-      this.backend = "wasm_simd";
+      this.backend = "javascript";
     }
 
     async init() {
       await initViTBackend();
-      this.backend = webgpuSupported ? "webgpu" : "wasm_simd";
+      this.backend = "javascript";
       return this;
     }
 
@@ -422,7 +387,7 @@
         supportedClasses: this.supportedClasses,
         inferenceTimeMs,
         backend: this.backend,
-        model: "UI-YOLOnano-MobileNetV3-WebGPU"
+        model: "geometry-heuristic"
       };
     }
   }
@@ -439,7 +404,7 @@
     detector: detectorInstance,
     UI_CLASSES,
     detectUIElements: (src, opts) => detectorInstance.detect(src, opts),
-    get isWebGPUSupported() { return webgpuSupported; }
+    get isWebGPUSupported() { return false; }
   };
   global.UIObjectDetector = UIObjectDetector;
 

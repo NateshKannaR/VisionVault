@@ -153,6 +153,12 @@
       regex: /\b([1-9]\d{3}[\s-]{0,2}\d{4}[\s-]{0,2}\d{4})\b/g,
     },
     {
+      type: "ifsc",
+      label: "Bank IFSC",
+      token: "IFSC",
+      regex: /\b([A-Z]{4}0[A-Z0-9]{6})\b/gi,
+    },
+    {
       type: "pan",
       label: "PAN Card Number",
       token: "PAN_NUMBER",

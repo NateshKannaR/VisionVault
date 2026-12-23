@@ -137,7 +137,10 @@
   async function generateSessionReport({ piiCount, marksCount, timings } = {}) {
     const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : null;
     const audit = {
-      schemaVersion: 1,
+      schemaVersion: 2,
+      softwareVersion: globalThis.chrome?.runtime?.getManifest?.().version || null,
+      scope: "Last panel scan only",
+      limitations: "Detections may be incomplete. This checksum is not a signature or certification.",
       type: "visionvault_scan_summary",
       generatedAt: new Date().toISOString(),
       detectedRegions: count(piiCount),

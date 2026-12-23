@@ -480,3 +480,7 @@ main :where(a, button, input, select, textarea, summary, [tabindex]):focus-visib
   main > section.container { width: calc(100% - 34px); }
   .benchmark-table :is(th, td) { font-size: .82rem; }
 }
+#pipeline .vv-actions {display:flex; flex-wrap:wrap; gap:.6rem; margin-block:1rem}
+#pipeline [aria-pressed=true] {outline:2px solid currentColor}
+#pipeline p {max-width:65ch; line-height:1.6; margin-block:1rem}
+#pipeline button:disabled {opacity:.55;cursor:default}

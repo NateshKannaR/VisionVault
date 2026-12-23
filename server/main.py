@@ -3,8 +3,6 @@ Privacy-Preserving Vision Agent — Server (SIH PS 26171)
 Local Ollama, hosted planning providers, and deterministic rules.
 """
 
-import base64
-import io
 import json
 import os
 import re
@@ -16,11 +14,6 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-try:
-    from PIL import Image
-    _PIL_AVAILABLE = True
-except ImportError:
-    _PIL_AVAILABLE = False
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
@@ -896,26 +889,6 @@ OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "20m")
 _ollama_state: Dict[str, Any] = {"checked_at": 0.0, "model": None, "warming": False}
 
 
-def compress_image_for_ollama(b64_str: str, max_dim: int = 768, quality: int = 75) -> str:
-    """Downscales screenshot to reduce visual tokens from ~3500 to ~600 for Ollama VLM.
-    This prevents OOM, thread locks, and timeouts on laptop GPUs over local Wi-Fi."""
-    if not _PIL_AVAILABLE or not b64_str:
-        return b64_str
-    try:
-        raw = base64.b64decode(b64_str)
-        img = Image.open(io.BytesIO(raw))
-        if max(img.size) > max_dim:
-            img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
-        buf = io.BytesIO()
-        if img.mode in ("RGBA", "P"):
-            img = img.convert("RGB")
-        img.save(buf, format="JPEG", quality=quality, optimize=True)
-        return base64.b64encode(buf.getvalue()).decode("utf-8")
-    except Exception as e:
-        print(f"[server] Ollama image compression fallback ({type(e).__name__})")
-        return b64_str
-
-
 def _http_json(url: str, payload: Optional[dict], timeout: float, method: str = "POST") -> Optional[dict]:
     """Small JSON-over-HTTP helper. Returns None on any failure rather than raising."""
     try:
@@ -1185,9 +1158,7 @@ def plan_with_ollama(req: "AgentStepRequest") -> Optional[StepResponse]:
     ]
     user_msg: Dict[str, Any] = {"role": "user", "content": build_planner_prompt(req, marks_summary)}
     if img_b64 and use_vision:
-        compressed_b64 = compress_image_for_ollama(img_b64, max_dim=768, quality=75)
-        if compressed_b64 and len(compressed_b64.strip()) > 100:
-            user_msg["images"] = [compressed_b64.strip()]
+        user_msg["images"] = [img_b64.strip()]
     messages.append(user_msg)
 
     payload = {

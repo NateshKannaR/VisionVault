@@ -58,12 +58,12 @@ if (!live && !manual) {
   process.exit(1);
 }
 
-const pct = (v, d = 1) => (v === null || v === undefined || Number.isNaN(v) ? 'n/a' : `${(v * 100).toFixed(d)}%`);
-const ms = (v) => (v === null || v === undefined || Number.isNaN(v) ? 'n/a' : `${Math.round(v)}ms`);
-const num = (v, d = 0) => (v === null || v === undefined || Number.isNaN(v) ? 'n/a' : Number(v).toFixed(d));
+const pct = (v, d = 1) => (!Number.isFinite(v) ? 'n/a' : `${(v * 100).toFixed(d)}%`);
+const ms = (v) => (!Number.isFinite(v) ? 'n/a' : `${Math.round(v)}ms`);
+const num = (v, d = 0) => (!Number.isFinite(v) ? 'n/a' : Number(v).toFixed(d));
 
 const out = [];
-const W = (s = '') => out.push(s);
+const W = (s = '') => out.push(String(s).replace(/\b(?:undefined|NaN|Infinity)\b/g, 'n/a'));
 
 W('# VisionVault — Evaluation Report');
 W();
@@ -167,7 +167,7 @@ if (live) {
   for (const p of live.pages) {
     const sb = p.sourceBreakdown || {};
     const cb = p.coveredBy || {};
-    W(`| ${p.label} | ${sb.dom ?? 0} | ${sb.vision_face ?? 0} | ${sb.vision_ocr ?? 0} | ${cb.ocrOnly ?? 0} |`);
+    W(`| ${p.label} | ${sb.dom ?? 'n/a'} | ${sb.vision_face ?? 'n/a'} | ${sb.vision_ocr ?? 'n/a'} | ${cb.ocrOnly ?? 'n/a'} |`);
   }
   W();
   W(`Across the suite, **${o.regionsCoveredByOcrOnly}** ground-truth regions were covered only by`);

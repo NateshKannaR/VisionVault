@@ -103,6 +103,10 @@ async function main() {
     await page.focus('#stagesGrid button[data-stage="2"]');
     await page.keyboard.press("Enter");
     assert.equal(await page.$eval('#stagesGrid [aria-pressed="true"]', (node) => node.dataset.stage), "2");
+    for (const stage of [1,2,3]) {
+      await page.click('#stagesGrid button[data-stage="' + stage + '"]');
+      assert.match(await page.$eval("#check-result", el => el.textContent), /^PASS/);
+    }
     const firefoxSetup = "#install details:nth-of-type(2)";
     await page.click(firefoxSetup + " summary");
     assert.equal(await page.$eval(firefoxSetup, (node) => node.open), true);
@@ -344,7 +348,14 @@ async function main() {
       }, url, key), plannerUrl, token),
       /blocked sensitive text/,
     );
+    for (const secret of ["TEST0000123", "ABCDE1234F", "4111 1111 1111 1111", "-----BEGIN PRIVATE KEY-----\nfixture\n-----END PRIVATE KEY-----"]) {
+      await assert.rejects(h.worker.evaluate((url, key, value) => callServer({
+        task: "Find field", marks: [{label: value}], privacy_budget: {level: 0}
+      }, url, key), plannerUrl, token, secret), /blocked|BLOCKED/);
+    }
     assert.equal(plannerRequests.length, 1, "blocked prompts never reach the planner");
+    assert.equal(JSON.parse(plannerRequests[0].body).redactedImage, "");
+    assert.equal(await h.worker.evaluate(async () => (await chrome.storage.local.get("blockedEvents")).blockedEvents.length), 5);
     await h.worker.evaluate(() => AuditLog.record({
       task: "Inspect image fixture", url: "http://127.0.0.1:8000/api/agent/step",
       body: "{}", image: "data:image/png;base64,iVBORw0KGgo=", outcome: "ok",

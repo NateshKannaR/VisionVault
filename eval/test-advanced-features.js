@@ -26,7 +26,7 @@ async function runTests() {
   assert.ok(encryptedEnvelope, 'Should return encrypted envelope');
   assert.strictEqual(encryptedEnvelope.algorithm, 'AES-256-GCM', 'Uses AES-256-GCM');
   assert.strictEqual(encryptedEnvelope.kdf, 'PBKDF2-SHA256', 'Uses PBKDF2-SHA256');
-  assert.strictEqual(encryptedEnvelope.iterations, 100000, 'Uses 100,000 PBKDF2 iterations');
+  assert.strictEqual(encryptedEnvelope.iterations, 310000, 'Uses 310,000 PBKDF2 iterations');
   assert.ok(encryptedEnvelope.ciphertext, 'Ciphertext is non-empty');
   assert.ok(encryptedEnvelope.iv, 'Random 12-byte IV is present');
   assert.ok(encryptedEnvelope.salt, 'Random 16-byte salt is present');

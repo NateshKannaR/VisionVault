@@ -31,11 +31,27 @@
     return bytes.buffer;
   }
 
+  const DEFAULT_ITERATIONS = 310000;
+  const MIN_ITERATIONS = 100000;
+  const MAX_ITERATIONS = 2000000;
+
+  function randomBytes(length) {
+    if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+      const bytes = new Uint8Array(length);
+      crypto.getRandomValues(bytes);
+      return bytes;
+    }
+    throw new Error("Cryptographically secure random number generator (CSPRNG) is unavailable.");
+  }
+
   /**
-   * Derives an AES-GCM 256-bit key from a master password using PBKDF2 with 100,000 iterations.
+   * Derives an AES-GCM 256-bit key from a master password using PBKDF2-HMAC-SHA256.
    */
-  async function deriveKey(password, salt) {
+  async function deriveKey(password, salt, iterations = DEFAULT_ITERATIONS) {
     if (!subtle) throw new Error("WebCrypto SubtleCrypto is not available in this environment.");
+    if (!Number.isSafeInteger(iterations) || iterations < MIN_ITERATIONS || iterations > MAX_ITERATIONS) {
+      throw new Error("Unsupported PBKDF2 iteration count in backup envelope.");
+    }
     const enc = new TextEncoder();
     const keyMaterial = await subtle.importKey(
       "raw",
@@ -48,7 +64,7 @@
       {
         name: "PBKDF2",
         salt,
-        iterations: 100000,
+        iterations,
         hash: "SHA-256"
       },
       keyMaterial,
@@ -60,7 +76,7 @@
 
   /**
    * Encrypts vault contents using AES-256-GCM.
-   * Returns a tamper-proof JSON-safe envelope.
+   * Returns a tamper-evident JSON-safe envelope. Fails securely without CSPRNG/WebCrypto.
    */
   async function encryptVault(plainObject, password) {
     if (!password || password.length < 4) {
@@ -69,14 +85,10 @@
     const enc = new TextEncoder();
     const plainBytes = enc.encode(JSON.stringify(plainObject));
 
-    const salt = (typeof crypto !== "undefined" && crypto.getRandomValues)
-      ? crypto.getRandomValues(new Uint8Array(16))
-      : new Uint8Array(16);
-    const iv = (typeof crypto !== "undefined" && crypto.getRandomValues)
-      ? crypto.getRandomValues(new Uint8Array(12))
-      : new Uint8Array(12);
+    const salt = randomBytes(16);
+    const iv = randomBytes(12);
 
-    const key = await deriveKey(password, salt);
+    const key = await deriveKey(password, salt, DEFAULT_ITERATIONS);
     const cipherBuffer = await subtle.encrypt(
       { name: "AES-GCM", iv },
       key,
@@ -84,10 +96,10 @@
     );
 
     return {
-      version: "1.0",
+      version: "2.0",
       algorithm: "AES-256-GCM",
       kdf: "PBKDF2-SHA256",
-      iterations: 100000,
+      iterations: DEFAULT_ITERATIONS,
       salt: bufferToBase64(salt),
       iv: bufferToBase64(iv),
       ciphertext: bufferToBase64(cipherBuffer),
@@ -96,17 +108,27 @@
   }
 
   /**
-   * Decrypts an encrypted vault envelope.
+   * Decrypts an encrypted vault envelope (supports v1.0 100k and v2.0 310k+ envelopes).
    */
   async function decryptVault(envelope, password) {
-    if (!envelope || !envelope.ciphertext || !envelope.iv || !envelope.salt) {
+    if (!envelope || typeof envelope !== "object" || !envelope.ciphertext || !envelope.iv || !envelope.salt) {
       throw new Error("Invalid .vvault file format.");
+    }
+    if (envelope.algorithm && envelope.algorithm !== "AES-256-GCM") {
+      throw new Error("Unsupported backup encryption algorithm.");
+    }
+    if (envelope.kdf && envelope.kdf !== "PBKDF2-SHA256") {
+      throw new Error("Unsupported backup key derivation function.");
     }
     const salt = new Uint8Array(base64ToBuffer(envelope.salt));
     const iv = new Uint8Array(base64ToBuffer(envelope.iv));
+    if (salt.length < 16 || iv.length !== 12) {
+      throw new Error("Invalid salt or IV length in .vvault file.");
+    }
     const cipherBuffer = base64ToBuffer(envelope.ciphertext);
+    const iterations = envelope.iterations !== undefined ? Number(envelope.iterations) : 100000;
 
-    const key = await deriveKey(password, salt);
+    const key = await deriveKey(password, salt, iterations);
     let plainBuffer;
     try {
       plainBuffer = await subtle.decrypt(
@@ -123,10 +145,10 @@
   }
 
   /**
-   * Computes a SHA-256 hash of a string or buffer.
+   * Computes a SHA-256 hash of a string or buffer. Throws if WebCrypto is unavailable.
    */
   async function sha256(data) {
-    if (!subtle) return "N/A (WebCrypto disabled)";
+    if (!subtle) throw new Error("WebCrypto SubtleCrypto is required for SHA-256 integrity checks.");
     const enc = new TextEncoder();
     const bytes = typeof data === "string" ? enc.encode(data) : data;
     const hashBuf = await subtle.digest("SHA-256", bytes);

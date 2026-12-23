@@ -1,10 +1,12 @@
 /**
- * vault.js — Privacy Vault Manager with Military-Grade AES-GCM-256 Encryption
+ * vault.js — Local Privacy Vault Manager with AES-256-GCM Encryption
  *
- * All credentials, satellite telemetry, and personal identifiers stored in chrome.storage.local
- * are encrypted at rest using AES-GCM-256 with PBKDF2 (100,000 iterations of SHA-256) key derivation.
+ * Credentials and personal identifiers stored in chrome.storage.local are encrypted at rest
+ * using AES-256-GCM with PBKDF2-HMAC-SHA256 key derivation (310,000 iterations by default).
  *
- * Real values are resolved strictly locally on-device and never transmitted over the network.
+ * Note on threat model: When no user PIN is configured, a random device-local key shares the
+ * browser profile with the ciphertext. Setting a PIN protects ciphertext against offline
+ * inspection of storage. Real values are resolved locally on-device.
  */
 
 (function (global) {
@@ -202,22 +204,78 @@
   // ── Cryptographic Constants & Memory Session State ─────────────────────────
   const AES_CIPHER = "AES-GCM";
   const AES_KEY_LENGTH = 256;
-  const PBKDF2_ITERATIONS = 100000;
+  const PBKDF2_ITERATIONS = 310000;
+  const PBKDF2_MIN_ITERATIONS = 100000;
+  const PBKDF2_MAX_ITERATIONS = 2000000;
   const PBKDF2_HASH = "SHA-256";
+  const DEFAULT_AUTO_LOCK_MINUTES = 5;
+  const PIN_HASH_PREFIX = "pbkdf2-sha256$";
 
+  let autoLockMs = DEFAULT_AUTO_LOCK_MINUTES * 60 * 1000;
   let sessionDecryptedVault = null;
   let sessionPin = null;
   let unlockedUntil = 0;
   let lockTimer;
+
   function cachePin(pin) {
     sessionPin = pin;
-    unlockedUntil = Date.now() + 5 * 60 * 1000;
+    unlockedUntil = Date.now() + autoLockMs;
     clearTimeout(lockTimer);
-    lockTimer = setTimeout(lockVault, 5 * 60 * 1000);
+    lockTimer = setTimeout(lockVault, autoLockMs);
     lockTimer?.unref?.();
   }
   function expireSession() {
     if (sessionPin && Date.now() >= unlockedUntil) lockVault();
+  }
+
+  function setAutoLockMinutes(minutes) {
+    const n = Number(minutes);
+    if (!Number.isFinite(n) || n < 1 || n > 120) {
+      throw new Error("Auto-lock timeout must be between 1 and 120 minutes.");
+    }
+    autoLockMs = Math.round(n) * 60 * 1000;
+    if (sessionPin) cachePin(sessionPin);
+    if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+      chrome.storage.local.set({ vaultAutoLockMinutes: Math.round(n) }).catch(() => {});
+    }
+    return Math.round(n);
+  }
+
+  function getAutoLockMinutes() {
+    return Math.round(autoLockMs / 60000);
+  }
+
+  function constantTimeEqual(a, b) {
+    const sa = String(a || "");
+    const sb = String(b || "");
+    if (sa.length !== sb.length || sa.length === 0) return false;
+    let diff = 0;
+    for (let i = 0; i < sa.length; i++) {
+      diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+    }
+    return diff === 0;
+  }
+
+  function getSecureRandomBytes(length) {
+    const bytes = new Uint8Array(length);
+    if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+      crypto.getRandomValues(bytes);
+      return bytes;
+    }
+    if (typeof globalThis !== "undefined" && globalThis.crypto && typeof globalThis.crypto.getRandomValues === "function") {
+      globalThis.crypto.getRandomValues(bytes);
+      return bytes;
+    }
+    if (typeof require !== "undefined") {
+      try {
+        const nodeCrypto = require("crypto");
+        if (typeof nodeCrypto.randomFillSync === "function") {
+          nodeCrypto.randomFillSync(bytes);
+          return bytes;
+        }
+      } catch (_) {}
+    }
+    throw new Error("Cryptographically secure random number generator (CSPRNG) is unavailable.");
   }
 
   function getSubtleCrypto() {
@@ -250,29 +308,17 @@
   }
 
   /**
-   * Generates a secure random 16-byte hex salt string.
+   * Generates a cryptographically secure random 16-byte hex salt string.
+   * Fails securely if no CSPRNG is available (never falls back to Math.random()).
    */
   function generateSalt() {
-    if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
-      const bytes = new Uint8Array(16);
-      crypto.getRandomValues(bytes);
-      return bufferToHex(bytes);
-    }
-    if (typeof require !== "undefined") {
-      try {
-        const nodeCrypto = require("crypto");
-        return nodeCrypto.randomBytes(16).toString("hex");
-      } catch (_) {}
-    }
-    let s = "";
-    for (let i = 0; i < 32; i++) s += Math.floor(Math.random() * 16).toString(16);
-    return s;
+    return bufferToHex(getSecureRandomBytes(16));
   }
 
   /**
-   * Computes SHA-256 hash of salt + pin.
+   * Legacy single-round SHA-256 digest retained ONLY for migrating pre-1.3 stored PIN hashes.
    */
-  async function hashPin(pin, salt) {
+  async function legacySha256Pin(pin, salt) {
     const text = (salt || "") + (pin || "");
     const subtle = getSubtleCrypto();
     if (subtle) {
@@ -280,21 +326,51 @@
       const hashBuf = await subtle.digest("SHA-256", enc.encode(text));
       return bufferToHex(hashBuf);
     }
-    if (typeof require !== "undefined") {
-      try {
-        const nodeCrypto = require("crypto");
-        return nodeCrypto.createHash("sha256").update(text).digest("hex");
-      } catch (_) {}
-    }
     throw new Error("Cryptographic hash function unavailable");
+  }
+
+  /**
+   * Computes a salted PBKDF2-HMAC-SHA256 verifier for a PIN.
+   * Format: "pbkdf2-sha256$<iterations>$<64-hex-chars>"
+   */
+  async function hashPin(pin, salt, iterations = PBKDF2_ITERATIONS) {
+    if (!Number.isSafeInteger(iterations) || iterations < PBKDF2_MIN_ITERATIONS || iterations > PBKDF2_MAX_ITERATIONS) {
+      throw new Error("Invalid PBKDF2 iteration count");
+    }
+    const subtle = getSubtleCrypto();
+    if (!subtle) {
+      throw new Error("Web Crypto API (subtle) is unavailable");
+    }
+    const enc = new TextEncoder();
+    const keyMaterial = await subtle.importKey(
+      "raw",
+      enc.encode(String(pin || "")),
+      { name: "PBKDF2" },
+      false,
+      ["deriveBits"]
+    );
+    const derived = await subtle.deriveBits(
+      {
+        name: "PBKDF2",
+        salt: enc.encode(String(salt || "")),
+        iterations,
+        hash: PBKDF2_HASH
+      },
+      keyMaterial,
+      256
+    );
+    return `${PIN_HASH_PREFIX}${iterations}$${bufferToHex(derived)}`;
   }
 
   /**
    * Derives a 256-bit AES-GCM CryptoKey from a passphrase and salt using PBKDF2.
    */
-  async function deriveAesKey(passphrase, saltBytes) {
+  async function deriveAesKey(passphrase, saltBytes, iterations = PBKDF2_ITERATIONS) {
     const subtle = getSubtleCrypto();
     if (!subtle) throw new Error("Web Crypto API (subtle) is unavailable");
+    if (!Number.isSafeInteger(iterations) || iterations < PBKDF2_MIN_ITERATIONS || iterations > PBKDF2_MAX_ITERATIONS) {
+      throw new Error("Unsupported PBKDF2 iteration count in vault envelope");
+    }
     const enc = new TextEncoder();
     const keyMaterial = await subtle.importKey(
       "raw",
@@ -307,7 +383,7 @@
       {
         name: "PBKDF2",
         salt: saltBytes,
-        iterations: PBKDF2_ITERATIONS,
+        iterations,
         hash: PBKDF2_HASH
       },
       keyMaterial,
@@ -318,24 +394,15 @@
   }
 
   /**
-   * Encrypts a vault object using AES-GCM-256 with PBKDF2 key derivation.
+   * Encrypts a vault object using AES-256-GCM with PBKDF2-HMAC-SHA256 key derivation.
    */
   async function encryptVaultData(vaultObj, passphrase) {
     const subtle = getSubtleCrypto();
     if (!subtle) throw new Error("Web Crypto API (subtle) is unavailable");
-    const saltBytes = new Uint8Array(16);
-    const ivBytes = new Uint8Array(12);
+    const saltBytes = getSecureRandomBytes(16);
+    const ivBytes = getSecureRandomBytes(12);
 
-    if (typeof crypto !== "undefined" && crypto.getRandomValues) {
-      crypto.getRandomValues(saltBytes);
-      crypto.getRandomValues(ivBytes);
-    } else {
-      const nodeCrypto = require("crypto");
-      nodeCrypto.randomFillSync(saltBytes);
-      nodeCrypto.randomFillSync(ivBytes);
-    }
-
-    const key = await deriveAesKey(passphrase, saltBytes);
+    const key = await deriveAesKey(passphrase, saltBytes, PBKDF2_ITERATIONS);
     const enc = new TextEncoder();
     const plaintext = JSON.stringify(vaultObj || {});
     const cipherBuf = await subtle.encrypt(
@@ -345,7 +412,7 @@
     );
 
     return {
-      version: 1,
+      version: 2,
       cipher: "AES-GCM-256",
       kdf: "PBKDF2-SHA256",
       iterations: PBKDF2_ITERATIONS,
@@ -357,20 +424,30 @@
   }
 
   /**
-   * Decrypts an AES-GCM-256 encrypted vault envelope.
+   * Decrypts an AES-256-GCM encrypted vault envelope.
    */
   async function decryptVaultData(envelope, passphrase) {
     if (!envelope || !envelope.ciphertext || !envelope.iv || !envelope.salt) {
       throw new Error("Invalid encrypted vault envelope");
     }
+    if (envelope.cipher && envelope.cipher !== "AES-GCM-256") {
+      throw new Error("Unsupported vault cipher");
+    }
+    if (envelope.kdf && envelope.kdf !== "PBKDF2-SHA256") {
+      throw new Error("Unsupported vault key derivation function");
+    }
     const subtle = getSubtleCrypto();
     if (!subtle) throw new Error("Web Crypto API (subtle) is unavailable");
 
+    const iterations = envelope.iterations !== undefined ? Number(envelope.iterations) : 100000;
     const saltBytes = hexToBuffer(envelope.salt);
     const ivBytes = hexToBuffer(envelope.iv);
     const cipherBytes = hexToBuffer(envelope.ciphertext);
+    if (saltBytes.length < 16 || ivBytes.length !== 12) {
+      throw new Error("Invalid salt or IV length in encrypted vault envelope");
+    }
 
-    const key = await deriveAesKey(passphrase, saltBytes);
+    const key = await deriveAesKey(passphrase, saltBytes, iterations);
     const decryptedBuf = await subtle.decrypt(
       { name: AES_CIPHER, iv: ivBytes },
       key,
@@ -383,13 +460,16 @@
 
   /**
    * Device-bound master secret for at-rest encryption when no user PIN is set.
+   * Fails securely when extension storage is unavailable (no hardcoded key fallback).
    */
   async function getOrCreateDeviceMasterSecret() {
     if (typeof chrome === "undefined" || !chrome.storage || !chrome.storage.local) {
-      return "visionvault-device-root-key";
+      throw new Error("Local extension storage is unavailable for device key management.");
     }
     const data = await chrome.storage.local.get("vaultDeviceKey");
-    if (data.vaultDeviceKey) return data.vaultDeviceKey;
+    if (data.vaultDeviceKey && typeof data.vaultDeviceKey === "string" && data.vaultDeviceKey.length >= 64) {
+      return data.vaultDeviceKey;
+    }
     const newKey = generateSalt() + generateSalt();
     await chrome.storage.local.set({ vaultDeviceKey: newKey });
     return newKey;
@@ -562,7 +642,8 @@
   }
 
   /**
-   * Verifies a provided PIN against the stored salt + SHA-256 hash.
+   * Verifies a provided PIN against the stored PBKDF2-SHA256 verifier.
+   * Transparently upgrades legacy single-round SHA-256 PIN hashes on successful verification.
    */
   async function verifyVaultPin(pin) {
     if (typeof chrome === "undefined" || !chrome.storage || !chrome.storage.local) {
@@ -573,8 +654,22 @@
       return true; // No PIN configured
     }
     if (!pin) return false;
-    const computed = await hashPin(pin, data.vaultSalt);
-    return computed === data.vaultPinHash;
+    const stored = String(data.vaultPinHash);
+    if (stored.startsWith(PIN_HASH_PREFIX)) {
+      const parts = stored.slice(PIN_HASH_PREFIX.length).split("$");
+      if (parts.length !== 2) return false;
+      const iterations = Number(parts[0]);
+      const computed = await hashPin(pin, data.vaultSalt, iterations);
+      return constantTimeEqual(computed, stored);
+    }
+    // Legacy single-round SHA-256 hash — verify, then migrate immediately on match.
+    const legacyComputed = await legacySha256Pin(pin, data.vaultSalt);
+    if (!constantTimeEqual(legacyComputed, stored)) return false;
+    try {
+      const upgraded = await hashPin(pin, data.vaultSalt, PBKDF2_ITERATIONS);
+      await chrome.storage.local.set({ vaultPinHash: upgraded });
+    } catch (_) {}
+    return true;
   }
 
   /**
@@ -604,11 +699,21 @@
   }
 
   /**
-   * Locks the vault in memory.
+   * Locks the vault and clears in-memory decrypted fields and cached PIN reference.
+   * Note: JavaScript strings are immutable and cannot be guaranteed zeroized in V8 heap,
+   * so references are wiped and overwritten as a best-effort hygiene step.
    */
   function lockVault() {
     clearTimeout(lockTimer);
+    lockTimer = null;
+    unlockedUntil = 0;
     sessionPin = null;
+    if (sessionDecryptedVault && typeof sessionDecryptedVault === "object") {
+      for (const k of Object.keys(sessionDecryptedVault)) {
+        sessionDecryptedVault[k] = "";
+        delete sessionDecryptedVault[k];
+      }
+    }
     sessionDecryptedVault = null;
   }
 
@@ -681,8 +786,10 @@
       cipher: "AES-GCM-256",
       kdf: "PBKDF2-SHA256",
       iterations: PBKDF2_ITERATIONS,
+      autoLockMinutes: getAutoLockMinutes(),
       hasPin,
-      isUnlocked: sessionDecryptedVault !== null || !hasPin
+      isUnlocked: sessionDecryptedVault !== null || !hasPin,
+      pinHashAlgorithm: "PBKDF2-HMAC-SHA256"
     };
   }
 
@@ -697,10 +804,13 @@
     clearVault,
     generateSalt,
     hashPin,
+    legacySha256Pin,
     hasVaultPin,
     verifyVaultPin,
     unlockVaultWithPin,
     lockVault,
+    setAutoLockMinutes,
+    getAutoLockMinutes,
     isVaultUnlockedInMemory,
     setVaultPin,
     removeVaultPin,

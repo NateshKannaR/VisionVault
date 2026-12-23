@@ -52,14 +52,35 @@ async function runTests() {
   assert.notStrictEqual(s1, s2, "Consecutive salts should be unique");
   console.log("✔ generateSalt(): generated unique 16-byte hex salts");
 
-  // 3. Hash Pin
+  // 3. Hash Pin (PBKDF2-HMAC-SHA256)
   const h1 = await vm.hashPin("1234", "salt123");
   const h2 = await vm.hashPin("1234", "salt123");
   const h3 = await vm.hashPin("12345", "salt123");
   assert.strictEqual(h1, h2, "Hash should be deterministic");
   assert.notStrictEqual(h1, h3, "Different PIN should produce different hash");
-  assert.strictEqual(h1.length, 64, "SHA-256 hex string should be 64 characters");
-  console.log("✔ hashPin(): computed correct SHA-256 digests");
+  assert.match(h1, /^pbkdf2-sha256\$310000\$[0-9a-f]{64}$/, "PIN verifier must use PBKDF2-SHA256");
+  console.log("✔ hashPin(): computed versioned PBKDF2-HMAC-SHA256 verifier");
+
+  // 3b. Legacy SHA-256 PIN hash auto-upgrades on successful verify
+  const legacySalt = vm.generateSalt();
+  store.vaultSalt = legacySalt;
+  store.vaultPinHash = await vm.legacySha256Pin("4321", legacySalt);
+  assert.strictEqual(await vm.verifyVaultPin("9999"), false, "Wrong legacy PIN must fail");
+  assert.strictEqual(await vm.verifyVaultPin("4321"), true, "Correct legacy PIN must verify");
+  assert.match(store.vaultPinHash, /^pbkdf2-sha256\$310000\$/, "Legacy PIN hash must migrate to PBKDF2");
+  delete store.vaultSalt;
+  delete store.vaultPinHash;
+  console.log("✔ verifyVaultPin(): migrated legacy SHA-256 PIN hash to PBKDF2-SHA256");
+
+  // 3c. Configurable auto-lock timeout
+  assert.strictEqual(vm.getAutoLockMinutes(), 5, "Default auto-lock should be 5 minutes");
+  assert.strictEqual(vm.setAutoLockMinutes(10), 10, "Auto-lock should update to 10 minutes");
+  assert.strictEqual(vm.getAutoLockMinutes(), 10);
+  let badTimeout = false;
+  try { vm.setAutoLockMinutes(0); } catch (_) { badTimeout = true; }
+  assert.strictEqual(badTimeout, true, "Invalid auto-lock timeout must be rejected");
+  vm.setAutoLockMinutes(5);
+  console.log("✔ setAutoLockMinutes(): validated configurable auto-lock timeout");
 
   // 4. Set PIN validation
   let threw = false;
@@ -130,7 +151,7 @@ async function runTests() {
   assert.strictEqual(typeof store.vaultEncrypted, "object", "Encrypted vault envelope must exist in storage");
   assert.strictEqual(store.vaultEncrypted.cipher, "AES-GCM-256");
   assert.strictEqual(store.vaultEncrypted.kdf, "PBKDF2-SHA256");
-  assert.strictEqual(store.vaultEncrypted.iterations, 100000);
+  assert.strictEqual(store.vaultEncrypted.iterations, 310000);
   assert.strictEqual(typeof store.vaultEncrypted.salt, "string");
   assert.strictEqual(store.vaultEncrypted.salt.length, 32, "Salt should be 16 bytes (32 hex characters)");
   assert.strictEqual(typeof store.vaultEncrypted.iv, "string");
@@ -170,7 +191,31 @@ async function runTests() {
   const status = await vm.getVaultEncryptionStatus();
   assert.strictEqual(status.encrypted, true);
   assert.strictEqual(status.cipher, "AES-GCM-256");
-  assert.strictEqual(status.iterations, 100000);
+  assert.strictEqual(status.iterations, 310000);
+  assert.strictEqual(status.pinHashAlgorithm, "PBKDF2-HMAC-SHA256");
+
+  // 11b. Backward-compatible decryption of invalid algorithm / bad iterations must fail
+  let badAlg = false;
+  try {
+    await vm.decryptVaultData({ ...env, cipher: "AES-128-ECB" }, "secure-pass-777");
+  } catch (_) { badAlg = true; }
+  assert.strictEqual(badAlg, true, "Unsupported cipher must be rejected");
+
+  let badIter = false;
+  try {
+    await vm.decryptVaultData({ ...env, iterations: 100 }, "secure-pass-777");
+  } catch (_) { badIter = true; }
+  assert.strictEqual(badIter, true, "Dangerously low PBKDF2 iteration count must be rejected");
+
+  // 11c. Verify no Math.random() in cryptographic modules
+  const fs = require("fs");
+  const path = require("path");
+  for (const file of ["vault.js", "vault-crypto.js"]) {
+    const src = fs.readFileSync(path.join(__dirname, "..", "extension", file), "utf8");
+    const codeOnly = src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+    assert.ok(!codeOnly.includes("Math.random"), `${file} must never use Math.random()`);
+  }
+  console.log("✔ CSPRNG audit: zero Math.random() calls in vault.js and vault-crypto.js");
   // 12. Dynamic Vault Upgrades: setVaultField()
   await vm.setVaultField("pan", "ABCDE1234F");
   await vm.setVaultField("security_clearance", "LEVEL-5-COSMIC");

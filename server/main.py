@@ -3,8 +3,6 @@ Privacy-Preserving Vision Agent — Server (SIH PS 26171)
 Local Ollama, hosted planning providers, and deterministic rules.
 """
 
-import base64
-import io
 import json
 import os
 import re
@@ -16,11 +14,6 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-try:
-    from PIL import Image
-    _PIL_AVAILABLE = True
-except ImportError:
-    _PIL_AVAILABLE = False
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
@@ -85,6 +78,9 @@ class StepAction(BaseModel):
     actions: Optional[List[Dict[str, Any]]] = None
 
 class StepResponse(BaseModel):
+    usage: Optional[Dict[str, int]] = None
+    attempts: List[str] = Field(default_factory=list)
+    source: Optional[str] = None
     reasoning: str
     action: StepAction
     actions: Optional[List[Dict[str, Any]]] = None
@@ -162,6 +158,7 @@ class Progress(BaseModel):
 
 
 class AgentStepRequest(BaseModel):
+    require_ai: bool = False
     redactedImage: Optional[str] = None
     image: Optional[str] = None
     marks: List[Mark] = Field(default_factory=list, max_length=2000)
@@ -177,8 +174,12 @@ class AgentStepRequest(BaseModel):
 
     @model_validator(mode="after")
     def enforce_image_budget(self):
-        if self.privacy_budget and self.privacy_budget.get("level") == 0 and (self.image or self.redactedImage):
-            raise ValueError("The zero-pixel privacy budget does not accept an image")
+        if self.privacy_budget is not None:
+            level = self.privacy_budget.get("level")
+            if type(level) is not int or level not in range(4):
+                raise ValueError("Invalid privacy level")
+            if level < 3 and (self.image or self.redactedImage):
+                raise ValueError("Images require privacy level 3")
         if not self.task.strip():
             raise ValueError("Task is required")
         return self
@@ -722,7 +723,13 @@ Respond in STRICT JSON ONLY:
                 if parsed and isinstance(parsed, dict):
                     act = parsed.get("action", {})
                     reasoning = parsed.get("reasoning", f"Google Gemini ({model_name}) plan")
+                    if not isinstance(act, dict) or not act.get("type"):
+                        return None
+                    usage = {k: v for k, v in (data.get("usageMetadata") or {}).items() if type(v) is int and v >= 0
+                             and k in ("prompt_tokens", "completion_tokens", "total_tokens", "promptTokenCount",
+                                       "candidatesTokenCount", "totalTokenCount", "prompt_eval_count", "eval_count")}
                     return StepResponse(
+                        usage=usage or None,
                         reasoning=reasoning,
                         action=StepAction(
                             type=act.get("type", "done"),
@@ -799,7 +806,13 @@ def plan_with_openrouter(req: AgentStepRequest) -> Optional[StepResponse]:
             return None
         act = parsed.get("action", {})
         reasoning = parsed.get("reasoning", f"OpenRouter ({model}) plan")
+        if not isinstance(act, dict) or not act.get("type"):
+            return None
+        usage = {k: v for k, v in (data.get("usage") or {}).items() if type(v) is int and v >= 0
+                 and k in ("prompt_tokens", "completion_tokens", "total_tokens", "promptTokenCount",
+                           "candidatesTokenCount", "totalTokenCount", "prompt_eval_count", "eval_count")}
         return StepResponse(
+            usage=usage or None,
             reasoning=reasoning,
             action=StepAction(
                 type=act.get("type", "done"),
@@ -878,26 +891,6 @@ OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "20m")
 
 # Cached so a dead Ollama is not re-probed on every single step.
 _ollama_state: Dict[str, Any] = {"checked_at": 0.0, "model": None, "warming": False}
-
-
-def compress_image_for_ollama(b64_str: str, max_dim: int = 768, quality: int = 75) -> str:
-    """Downscales screenshot to reduce visual tokens from ~3500 to ~600 for Ollama VLM.
-    This prevents OOM, thread locks, and timeouts on laptop GPUs over local Wi-Fi."""
-    if not _PIL_AVAILABLE or not b64_str:
-        return b64_str
-    try:
-        raw = base64.b64decode(b64_str)
-        img = Image.open(io.BytesIO(raw))
-        if max(img.size) > max_dim:
-            img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
-        buf = io.BytesIO()
-        if img.mode in ("RGBA", "P"):
-            img = img.convert("RGB")
-        img.save(buf, format="JPEG", quality=quality, optimize=True)
-        return base64.b64encode(buf.getvalue()).decode("utf-8")
-    except Exception as e:
-        print(f"[server] Ollama image compression fallback ({type(e).__name__})")
-        return b64_str
 
 
 def _http_json(url: str, payload: Optional[dict], timeout: float, method: str = "POST") -> Optional[dict]:
@@ -1169,9 +1162,7 @@ def plan_with_ollama(req: "AgentStepRequest") -> Optional[StepResponse]:
     ]
     user_msg: Dict[str, Any] = {"role": "user", "content": build_planner_prompt(req, marks_summary)}
     if img_b64 and use_vision:
-        compressed_b64 = compress_image_for_ollama(img_b64, max_dim=768, quality=75)
-        if compressed_b64 and len(compressed_b64.strip()) > 100:
-            user_msg["images"] = [compressed_b64.strip()]
+        user_msg["images"] = [img_b64.strip()]
     messages.append(user_msg)
 
     payload = {
@@ -1200,7 +1191,13 @@ def plan_with_ollama(req: "AgentStepRequest") -> Optional[StepResponse]:
         if isinstance(act, str):
             act = {"type": act}
         reasoning = parsed.get("reasoning") or f"Local {model} plan"
+        if not isinstance(act, dict) or not act.get("type"):
+            return None
+        usage = {k: v for k, v in data.items() if type(v) is int and v >= 0
+                 and k in ("prompt_tokens", "completion_tokens", "total_tokens", "promptTokenCount",
+                           "candidatesTokenCount", "totalTokenCount", "prompt_eval_count", "eval_count")}
         return StepResponse(
+            usage=usage or None,
             reasoning=reasoning,
             action=StepAction(
                 type=act.get("type", "done"),
@@ -1213,7 +1210,7 @@ def plan_with_ollama(req: "AgentStepRequest") -> Optional[StepResponse]:
     return None
 
 # ── Rule-Based Mock Planner ──────────────────────────────────────────────────
-def mock_plan(marks: List[Mark], task: str, filled_ids: Optional[List[int]] = None,
+def rules_plan(marks: List[Mark], task: str, filled_ids: Optional[List[int]] = None,
               page_info: Optional[PageInfo] = None,
               progress: Optional[Progress] = None) -> StepResponse:
     task_lower = (task or "").lower()
@@ -1759,7 +1756,7 @@ def repair_plan(plan: StepResponse, req: AgentStepRequest, tier: str) -> StepRes
     # 5. An action that needs a target but has none cannot be executed.
     if kind in ("click", "type", "select", "press_key") and action.target is None:
         notes.append(f"no usable target for {kind}")
-        fallback = mock_plan(req.marks, req.task, req.filled_mark_ids, req.page_info, progress)
+        fallback = rules_plan(req.marks, req.task, req.filled_mark_ids, req.page_info, progress)
         fallback.reasoning = f"{fallback.reasoning} (repaired: {'; '.join(notes)})"
         return fallback
 
@@ -1800,6 +1797,7 @@ def health():
     return {
         "status": "ok",
         "backend": current_backend,
+        "scope": "configuration and local discovery only",
         "chain": [t for t in [
             "ollama" if local_model else None,
             "openrouter" if openrouter_key else None,
@@ -2009,21 +2007,34 @@ def plan_step(req: AgentStepRequest) -> StepResponse:
         ("openrouter", bool(openrouter_key), plan_with_openrouter),
         ("gemini", bool(gemini_key), plan_with_gemini),
     )
+    attempts = []
     for tier, configured, provider in providers:
         if not configured or not tier_available(tier):
             continue
         try:
+            attempts.append(tier)
             plan = provider(req)
             if plan:
-                plan = repair_plan(plan, req, tier)
+                original = plan.action.model_dump()
+                repaired = repair_plan(plan.model_copy(deep=True), req, tier)
+                changed = original != repaired.action.model_dump()
+                if changed and req.require_ai:
+                    continue
+                plan = repaired
+                plan.attempts = attempts
+                plan.source = "rules" if changed else tier
                 plan.tier = tier
                 return plan
         except Exception as error:
             trip_tier(tier, error)
 
-    plan = mock_plan(req.marks, req.task, req.filled_mark_ids, req.page_info, req.progress)
+    if req.require_ai:
+        raise HTTPException(503, detail={"code": "no_usable_ai_action", "attempts": attempts})
+    plan = rules_plan(req.marks, req.task, req.filled_mark_ids, req.page_info, req.progress)
     plan = repair_plan(plan, req, "mock")
-    plan.tier = "mock"
+    plan.source = "rules"
+    plan.attempts = attempts
+    plan.tier = "mock"  # Legacy clients use this wire value for the rules engine.
     return plan
 
 
@@ -2035,8 +2046,8 @@ def agent_step(req: AgentStepRequest):
 
 @app.post("/api/agent/step/stream")
 def agent_step_stream(req: AgentStepRequest):
+    plan = plan_step(req)
     def generate():
-        plan = plan_step(req)
         if plan.tier != "mock":
             partial = {"tier": plan.tier, "reasoning": plan.reasoning, "partial": True}
             yield f"data: {json.dumps(partial)}\n\n"

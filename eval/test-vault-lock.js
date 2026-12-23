@@ -87,6 +87,14 @@ async function runTests() {
   assert.strictEqual(empty, false, "Empty PIN must verify as false");
   console.log("✔ verifyVaultPin(): verified correct PIN and rejected invalid PINs");
 
+  const now = Date.now;
+  try {
+    Date.now = () => now() + 301000;
+    assert.deepStrictEqual(await vm.getVault(), {}, "Expired PIN session must lock");
+    assert.equal(vm.isVaultUnlockedInMemory(), false);
+  } finally { Date.now = now; }
+  assert.ok((await vm.unlockVaultWithPin("9876")).success);
+
   // 7. Remove PIN
   let removeFailed = false;
   try {

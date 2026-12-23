@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "VisionVault",
   "version": "1.2.0",
-  "description": "Privacy-Preserving Vision Agent — Firefox Edition (SIH PS 26171)",
+  "description": "Privacy-Preserving Vision Agent \u2014 Firefox Edition (SIH PS 26171)",
   "browser_specific_settings": {
     "gecko": {
       "id": "visionvault@nateshkanna.local",
@@ -17,8 +17,7 @@
     "downloads"
   ],
   "host_permissions": [
-    "<all_urls>",
-    "file://*/*"
+    "<all_urls>"
   ],
   "background": {
     "scripts": [
@@ -71,7 +70,9 @@
   "content_scripts": [
     {
       "matches": [
-        "<all_urls>"
+        "https://*/*",
+        "http://*/*",
+        "file:///*"
       ],
       "js": [
         "prompt-scrubber.js",

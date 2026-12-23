@@ -216,12 +216,13 @@ async function checkServer(manual = false) {
     }).join(" → ");
     dot.className = "status-dot";
     badge.textContent = mode === "fast" ? "On-device" : labels[data.backend] || "Connected";
-    info.textContent = "Connected. Planning order " + chain + ".";
+    info.textContent = "Configured order " + chain + ". Inference unverified." +
+      (mode === "strict" ? " Rules fallback disabled." : "");
   } catch (error) {
     if (checkId !== healthCheckId) return;
     dot.className = "status-dot error";
-    badge.textContent = "On-device";
-    info.textContent = `Planner unavailable. ${error.message} The extension can use local rules.`;
+    badge.textContent = mode === "strict" ? "Unavailable" : "On-device";
+    info.textContent = `Planner unavailable. ${error.message} ${mode === "strict" ? "AI required." : "The extension can use local rules."}`;
   }
 }
 $("checkServer").addEventListener("click", () => checkServer(true));
@@ -269,8 +270,7 @@ async function loadVault() {
       console.warn("Could not load decrypted vault:", e);
     }
   } else {
-    const { vault } = await chrome.storage.local.get("vault");
-    v = vault || {};
+    throw new Error("Encrypted storage unavailable.");
   }
   VAULT_KEYS.forEach((k) => { const el = $("v-" + k); if (el) el.value = v[k] || ""; });
 
@@ -318,7 +318,7 @@ async function loadVault() {
             } else {
               delete v[key];
               if (typeof saveVault === "function") await saveVault(v);
-              else await chrome.storage.local.set({ vault: v });
+              else throw new Error("Encrypted storage unavailable.");
             }
             await loadVault();
             showStatus("vaultStatus", "info", `Deleted "${key}" from vault.`);
@@ -515,9 +515,9 @@ $("saveVault").addEventListener("click", async () => {
 
   try {
     if (typeof saveVault === "function") {
-      await saveVault(vault);
+      if (!await saveVault(vault)) throw new Error("Encrypted storage unavailable.");
     } else {
-      await chrome.storage.local.set({ vault });
+      throw new Error("Encrypted storage unavailable.");
     }
     const filled = Object.values(vault).filter(Boolean).length;
     showStatus("vaultStatus", "success", `Saved ${filled} value(s) locally with AES-GCM-256 encryption. Nothing was transmitted.`);
@@ -560,7 +560,7 @@ if ($("addVaultFieldBtn")) {
         let v = typeof getVault === "function" ? await getVault() : {};
         v[cleanKey] = val;
         if (typeof saveVault === "function") await saveVault(v);
-        else await chrome.storage.local.set({ vault: v });
+        else throw new Error("Encrypted storage unavailable.");
       }
       keyInput.value = "";
       valInput.value = "";
@@ -600,15 +600,14 @@ if ($("restoreTelemetryDefaultsBtn")) {
       if (typeof getVault === "function") {
         try { current = await getVault(); } catch (_) {}
       } else {
-        const res = await chrome.storage.local.get("vault");
-        current = res.vault || {};
+        throw new Error("Encrypted storage unavailable.");
       }
 
       const merged = Object.assign({}, current, telemetryDefaults);
       if (typeof saveVault === "function") {
         await saveVault(merged);
       } else {
-        await chrome.storage.local.set({ vault: merged });
+        throw new Error("Encrypted storage unavailable.");
       }
 
       await loadVault();
@@ -629,7 +628,7 @@ if ($("resetVaultBtn")) {
           await resetVaultToDefault();
         } else if (typeof DEFAULT_MISSION_VAULT !== "undefined") {
           if (typeof saveVault === "function") await saveVault({ ...DEFAULT_MISSION_VAULT });
-          else await chrome.storage.local.set({ vault: { ...DEFAULT_MISSION_VAULT } });
+          else throw new Error("Encrypted storage unavailable.");
         }
         await loadVault();
         showStatus("vaultStatus", "info", "Vault reset to default mission profile.");
@@ -650,7 +649,7 @@ if ($("clearVaultBtn")) {
           await clearVault();
         } else {
           if (typeof saveVault === "function") await saveVault({});
-          else await chrome.storage.local.set({ vault: {} });
+          else throw new Error("Encrypted storage unavailable.");
         }
         await loadVault();
         showStatus("vaultStatus", "info", "All vault credentials deleted.");
@@ -676,8 +675,9 @@ async function loadSettings() {
   const { settings } = await chrome.storage.local.get("settings");
   const s = settings || {};
   if ($("s-plannerMode")) $("s-plannerMode").value = (s.airGapped ? "air_gapped" : s.plannerMode) || "fast";
-  $("s-redactMode").value = s.redactMode || "black";
+  $("s-redactMode").value = "black";
   $("s-confirmPolicy").value = s.confirmPolicy || "risky";
+  $("s-blockTerms").value = s.blockTerms || "";
   $("s-serverUrl").value = s.serverUrl || PlannerConnection.defaultUrl;
   $("s-serverToken").value = s.serverToken || "";
   $("s-autoAgent").checked = s.autoAgent === true;
@@ -715,6 +715,7 @@ $("saveSettings").addEventListener("click", async () => {
   const previous = await chrome.storage.local.get("settings");
   const settings = {
     ...previous.settings,
+    blockTerms: $("s-blockTerms").value,
     plannerMode: $("s-plannerMode") ? $("s-plannerMode").value : "fast",
     redactMode: $("s-redactMode").value,
     confirmPolicy: $("s-confirmPolicy").value,
@@ -959,7 +960,7 @@ async function downloadScanSummary(statusId) {
     link.download = "visionvault-scan-" + Date.now() + ".json";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showStatus(statusId, "success", "Scan summary downloaded.");
+    showStatus(statusId, "success", "Scan summary download requested.");
   } catch {
     showStatus(statusId, "error", "Unable to generate the scan summary.");
   }
@@ -1097,6 +1098,7 @@ const TIER_LABELS = {
   gemini: "Gemini",
   groq: "Groq",
   ollama: "Local model",
+  rules: "Built-in rules",
   mock: "Built-in rules",
   "on-device": "On-device",
   server: "",
@@ -1118,7 +1120,7 @@ function setLiveStep(text, tier) {
   }
   liveStepRow.innerHTML =
     `<span class="log-icon"><span class="spinner"></span></span>` +
-    `<span class="log-msg">${text}</span>${tierPill(tier)}`;
+    `<span class="log-msg">${esc(text)}</span>${tierPill(tier)}`;
   logEntries.scrollTop = logEntries.scrollHeight;
 }
 function clearLiveStep() {
@@ -1658,6 +1660,7 @@ function renderHistory() {
     return `<button class="history-item" type="button" data-task="${esc(entry.task)}">
       <span class="history-status ${status}">${icon(status === "done" ? "check" : "alert")}<span>${labels[status]}</span></span>
       <strong>${esc(entry.task)}</strong>
+      <span class="history-item-meta">${esc(entry.planners?.join(" → ") || "No planner recorded")}</span>
       <span class="history-item-meta">${esc(formatAgo(entry.ts))} · ${steps} step${steps === 1 ? "" : "s"}${entry.error ? " · " + esc(entry.error.slice(0, 90)) : ""}</span>
     </button>`;
   }).join("");
@@ -1982,6 +1985,17 @@ let auditSummary = {};
 
 function renderAudit() {
   const listEl = $("auditList");
+  $("opsScan").textContent = currentScanData ?
+    (currentScanData.piiCount ?? "Unknown") + " regions · " + (currentScanData.timings?.total ?? "—") + " ms" : "No scan yet";
+  $("opsMode").textContent = $("s-plannerMode").selectedOptions[0]?.textContent || "Unavailable";
+  const last = auditEntries.find(item => item.outcome === "ok" && item.tier);
+  $("opsProvider").textContent = last ? (last.tier === "mock" ? "Rules" : last.tier) + " · " + fmtClock(last.at) : "No response yet";
+  chrome.permissions.getAll().then(p => {
+    $("opsAccess").textContent = [...p.permissions, ...p.origins].join(", ");
+  }).catch(error => { $("opsAccess").textContent = "Unavailable — " + error.message; });
+  chrome.storage.local.get("blockedEvents").then(({blockedEvents = []}) => {
+    $("opsBlocked").textContent = blockedEvents.length ? blockedEvents.length + " · latest " + fmtClock(blockedEvents[0].at) : "No events yet";
+  });
   $("auditCount").textContent = auditSummary.count || 0;
   $("auditBytes").textContent = fmtBytes(auditSummary.bytes || 0);
   const hosts = [...new Set((auditSummary.destinations || []).map((destination) => {
@@ -1998,7 +2012,7 @@ function renderAudit() {
   const entries = auditEntries.filter((entry) => {
     const hasImage = Boolean(entry.imageBytes || entry.image || entry.imageDropped);
     const matchesPayload = payload === "all" || (payload === "image" ? hasImage : !hasImage);
-    return matchesPayload && [entry.task, entry.url].some((value) => String(value || "").toLowerCase().includes(query));
+    return matchesPayload && [entry.task, entry.url, entry.tier, entry.outcome].some((value) => String(value || "").toLowerCase().includes(query));
   });
   $("auditCountVisible").textContent = auditEntries.length ? `${entries.length} of ${auditEntries.length} requests` : "";
   if (!entries.length) {
@@ -2041,6 +2055,8 @@ function renderAudit() {
           <dt>Elements described</dt><dd>${esc(String(e.marks || 0))}</dd>
           <dt>Round trip</dt><dd>${e.durationMs ? esc(e.durationMs) + " ms" : "-"}</dd>
           <dt>Answered by</dt><dd>${esc(e.tier || "-")}</dd>
+          <dt>Provider attempts</dt><dd>${esc((e.attempts || []).join(" → ") || "Unavailable")}</dd>
+          <dt>Reported tokens</dt><dd>${esc(e.usage ? JSON.stringify(e.usage) : "Unavailable")}</dd>
           <dt>Outcome</dt><dd>${err ? esc(e.error || "error") : "ok"}</dd>
         </dl>
         ${vault}
@@ -2075,6 +2091,7 @@ $("clearAudit").addEventListener("click", async () => {
     if (!response?.ok) throw new Error();
     $("auditSearch").value = "";
     $("auditPayload").value = "all";
+    await chrome.storage.local.remove("blockedEvents");
     auditEntries = [];
     auditSummary = {};
     renderAudit();

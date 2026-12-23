@@ -150,12 +150,13 @@ async function appendTaskHistory(task, result) {
   const { taskHistory } = await chrome.storage.local.get("taskHistory");
   const history = taskHistory || [];
   history.unshift({
-    task,
+    task: PromptScrubber.scrub(task).sanitized,
+    planners: [...new Set(session?.planners || [])],
     ts: Date.now(),
     ok: !result?.error && !result?.stopped,
     stopped: Boolean(result?.stopped),
     steps: result?.actionLog?.length || 0,
-    error: result?.error || null,
+    error: result?.error ? PromptScrubber.scrub(result.error).sanitized : null,
   });
   // Keep last 50 entries
   await chrome.storage.local.set({ taskHistory: history.slice(0, 50) });
@@ -209,9 +210,7 @@ async function getVault() {
   if (typeof VaultManager !== "undefined" && typeof VaultManager.getVault === "function") {
     return await VaultManager.getVault();
   }
-  const { vault } = await chrome.storage.local.get("vault");
-  const defaults = typeof DEFAULT_MISSION_VAULT !== "undefined" ? DEFAULT_MISSION_VAULT : {};
-  return Object.assign({}, defaults, vault || {});
+  throw new Error("Encrypted vault unavailable.");
 }
 async function getSettings() {
   const { settings } = await chrome.storage.local.get("settings");
@@ -233,6 +232,14 @@ async function getSettings() {
 }
 
 // ── Tab helpers ───────────────────────────────────────────────────────────────
+function safeDestination(value) {
+  const dest = new URL(value);
+  if (dest.username || dest.password || !(dest.protocol === "https:" ||
+      (dest.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(dest.hostname))))
+    throw new Error("Unsafe navigation blocked.");
+  return dest.href;
+}
+
 async function ensureContent(tabId) {
   try {
     // allFrames: ensure all content scripts exist in every frame we may scan or act on.
@@ -489,7 +496,7 @@ async function scanTab(tabId, windowId, settings, retries = SCAN_ATTEMPT_DELAYS_
     }
 
     const result = await scanAndRedact(tabId, windowId || tab.windowId, {
-      redactMode: settings.redactMode || "black",
+      redactMode: "black",
       viewportWidth: pageInfo.viewport_width || tab.width,
       viewportHeight: pageInfo.viewport_height || tab.height,
       devicePixelRatio: pageInfo.device_pixel_ratio || 1,
@@ -582,6 +589,7 @@ async function callServer(payload, serverUrl, serverToken) {
       grounded_candidates: payload.grounded_candidates || [],
       step: payload.step || 1,
       page_info: payload.page_info || {},
+      require_ai: session?.settings?.plannerMode === "strict",
       screen_evaluation: payload.screen_evaluation || null
     };
 
@@ -590,12 +598,35 @@ async function callServer(payload, serverUrl, serverToken) {
       redactionVerified: payload.redactionVerified === true,
       redactedImage: payload.image || "",
     };
-    VisionVaultPrivacyFirewall.assertSafeTransmission(verifiedBody);
-    const { redactionVerified, redactedImage, ...metadata } = verifiedBody;
-    if (PromptScrubber.scrub(JSON.stringify(metadata)).matches.length) {
-      throw new Error("Pattern detection blocked sensitive text in the planner request.");
+    try {
+      VisionVaultPrivacyFirewall.assertSafeTransmission(verifiedBody);
+      if (verifiedBody.redactedImage) {
+        if (!session || verifiedBody.redactedImage !== session.redacted || session.skippedFrames ||
+            !session.scanCoverage?.faceOk || !session.scanCoverage?.ocrOk)
+          throw new Error("Image blocked. A current mask, complete frames, face detection and OCR are required.");
+      }
+      const { redactionVerified, redactedImage, ...metadata } = verifiedBody;
+      const terms = ((await getSettings()).blockTerms || "").toLowerCase().split(/\r?\n/).map(t => t.trim()).filter(Boolean);
+      const inspect = value => {
+        if (typeof value === "string") {
+          if (terms.some(term => value.toLowerCase().includes(term))) throw new Error("Custom privacy policy blocked planner metadata.");
+          if (PromptScrubber.scrub(value).matches.length || PromptScrubber.detectPromptInjection(value).detected)
+            throw new Error("Pattern detection blocked sensitive text in the planner request.");
+        } else if (value && typeof value === "object") {
+          for (const [key, child] of Object.entries(value)) { inspect(key); inspect(child); }
+        }
+      };
+      inspect(metadata);
+      bodyData.redactedImage = redactedImage;
+    } catch (error) {
+      error.privacyBlocked = true;
+      try {
+        const { blockedEvents = [] } = await chrome.storage.local.get("blockedEvents");
+        await chrome.storage.local.set({ blockedEvents: [{at: new Date().toISOString(),
+          reason: error.message.startsWith("Custom") ? "policy" : "privacy check"}, ...blockedEvents].slice(0, 100) });
+      } catch (storageError) { console.warn("Blocked event could not be stored"); }
+      throw error;
     }
-    bodyData.redactedImage = redactedImage;
     const streamUrl = connection.step;
     // Serialised once and reused, so what the audit log records is literally the string that
     // was transmitted rather than a re-serialisation that could differ from it.
@@ -652,9 +683,14 @@ async function callServer(payload, serverUrl, serverToken) {
     }
 
     // Normalize StepResponse { reasoning, action: { type, target, value, use_vault_field } }
+    if (bodyData.require_ai && (!["gemini", "openrouter", "ollama"].includes(raw?.tier) ||
+        raw.source !== raw.tier || !raw.action?.type)) throw new Error("AI action unavailable or unverified.");
     if (raw.action && typeof raw.action === "object") {
       if (auditContext) {
-        auditContext.tier = raw.tier || null;
+        auditContext.tier = raw.source || raw.tier || null;
+        auditContext.usage = raw.usage || null;
+        auditContext.attempts = raw.attempts || [];
+        auditContext.durationMs = Date.now() - sentAt;
         // A NAME, never a value. Recording it is what makes the vault indirection checkable
         // by the person it protects instead of only by whoever reads this file.
         auditContext.vaultField = raw.action.use_vault_field || null;
@@ -666,7 +702,7 @@ async function callServer(payload, serverUrl, serverToken) {
         use_vault_field: raw.action.use_vault_field,
         reasoning: raw.reasoning || raw.action.reasoning || "",
         // Which tier of the server's chain answered, so the panel can show a failover.
-        tier: raw.tier || null,
+        tier: raw.source || raw.tier || null,
       };
     }
     return raw;
@@ -695,10 +731,11 @@ async function callServer(payload, serverUrl, serverToken) {
  * search boxes ("iqoo neo 6 and show me") and then clicked any link containing a task word,
  * which made it wander a results page until it hit the step limit.
  */
-function localMockPlan(sess) {
+function localRulesPlan(sess) {
   return TaskPlanner.planNextAction({
     task: sess.task,
     parsed: sess.parsedTask,
+    missionEvidence: sess.missionEvidence,
     marks: sess.marks,
     filledIds: sess.filledIds,
     pageInfo: sess.pageInfo,
@@ -723,7 +760,7 @@ function assessClickRisk(resp, sess) {
   // Only gate on the element's own label — that is what the user sees and what the action
   // actually targets. The model's reasoning is prose and fires too many false positives
   // ("proceed with filling", "save the date", "verify the city") to be a reliable signal.
-  if (role === "input:submit") {
+  if (resp.isSubmit || role === "input:submit" || /^(send|commit|delete|publish|transfer|pay|submit|register|add mission)\b/i.test(label.trim())) {
     return { needsConfirm: true, reason: "This control submits a form." };
   }
   if (label && RISKY_CLICK_RE.test(label)) {
@@ -794,7 +831,7 @@ async function phaseScan(task, preferredTabId = null, navigateBeforeScan = true)
   if (navigateBeforeScan && parsedTask?.siteUrl && !TaskPlanner.alreadyOnSite(tab.url || "", parsedTask.siteUrl)) {
     notifyPopup({ type: "step", step: 0, status: `Navigating to ${parsedTask.site || parsedTask.siteUrl}…` });
     try {
-      await chrome.tabs.update(tab.id, { url: parsedTask.siteUrl, active: true });
+      await chrome.tabs.update(tab.id, { url: safeDestination(parsedTask.siteUrl), active: true });
       await withDeadlineSoft(waitForTabLoad(tab.id, 10000, parsedTask.siteUrl), 12000, "initial site navigation");
       await withDeadlineSoft(waitForContent(tab.id, 6000), 8000, "initial site hydration");
       await new Promise(r => setTimeout(r, 600));
@@ -864,6 +901,8 @@ async function phaseScan(task, preferredTabId = null, navigateBeforeScan = true)
     windowId: tab.windowId,
     redacted: scan.redacted,
     redactionOk: true,
+    scanCoverage: scan.sourceBreakdown,
+    skippedFrames: scan.frameStats.skipped || !scan.frameStats.merged,
     piiCount: scan.piiCount,
     semanticScreen: scan.semanticScreen,
     privacyBudget: scan.privacyBudget,
@@ -1226,7 +1265,8 @@ async function trySiteSearchUrl(query) {
 
   notifyPopup({ type: "step", step: session.stepCount, status: `Using the site's own search page for "${query}".` });
   session.lastNavUrl = res.url;
-  chrome.tabs.update(session.tabId, { url: res.url });
+  if (new URL(safeDestination(res.url)).origin !== new URL(session.pageInfo.url).origin) return false;
+  await chrome.tabs.update(session.tabId, { url: res.url });
   await withDeadlineSoft(waitForTabLoad(session.tabId), 20000, "site search navigation");
   session.guard?.resetStall();
   await dismissOverlaysOnce();
@@ -1343,12 +1383,17 @@ async function phaseRun() {
 
       // The on-device plan is computed every step. It is both the offline fallback and the
       // yardstick the guard uses when the cloud planner stops early or repeats itself.
+      const strict = session.settings?.plannerMode === "strict";
+      if (strict && session.settings.airGapped) return finish({ error: "AI required but network disabled." });
+      if (session.parsedTask?.wantsMissionSync && /^https:\/\/(?:www\.)?isro\.gov\.in\//i.test(session.pageInfo?.url))
+        session.missionEvidence = await msgTab(session.tabId, {type: "MISSION_EVIDENCE"}, {frameId: 0});
       let deterministic = null;
-      try { deterministic = localMockPlan(session); } catch (e) { console.warn("[agent] local plan failed:", e); }
+      try { if (!strict) deterministic = localRulesPlan(session); } catch (e) { console.warn("[agent] local plan failed:", e); }
 
+      if (deterministic?.action === "unavailable") return finish({ error: deterministic.reasoning });
       // A search task with nothing to type into: reveal the site's search box first.
       // Skip this for booking tasks — they use city pickers, not a single search box.
-      if (!session.parsedTask?.wantsBook &&
+      if (!strict && !session.parsedTask?.wantsBook &&
           session.parsedTask?.query && !session.progress.queryLanded &&
           noSearchBoxVisible() && (session.progress.searchOpenAttempts || 0) < 2) {
         const opened = await tryOpenSearchAffordance();
@@ -1363,7 +1408,7 @@ async function phaseRun() {
       // ── Force navigation to the target site before asking the planner ──
       // The server sees a screenshot of whatever tab is open. If the task names a site
       // and we are not on it yet, navigate first — no model call needed.
-      if (session.parsedTask?.siteUrl && !session.progress.navigated) {
+      if (!strict && session.parsedTask?.siteUrl && !session.progress.navigated) {
         const currentUrl = session.pageInfo?.url || "";
         const isLocalPortal = /localhost|127\.0\.0\.1|hr-portal|isro-intranet|isro-panel|employee-portal|isrovisionvault/i.test(currentUrl);
         if (isLocalPortal && !session.progress.portalOriginUrl) {
@@ -1376,7 +1421,7 @@ async function phaseRun() {
           session.actionLog.push({ action: "navigate", value: session.parsedTask.siteUrl, serverMs: 0, ok: true });
           guard.record("navigate", null, session.parsedTask.siteUrl, true);
           guard.resetStall();
-          chrome.tabs.update(session.tabId, { url: session.parsedTask.siteUrl });
+          await chrome.tabs.update(session.tabId, { url: safeDestination(session.parsedTask.siteUrl) });
           await withDeadlineSoft(waitForTabLoad(session.tabId, 15000, session.parsedTask.siteUrl), 18000, "site navigation");
           await dismissOverlaysOnce();
           await rescanCurrentTab(true);
@@ -1455,11 +1500,16 @@ async function phaseRun() {
             notifyPopup({ type: "step", step: session.stepCount, status: "Stopped by user." });
             return finish({ stopped: true });
           }
+          if (strict || e.privacyBlocked) return finish({ error: e.message });
           console.warn("[agent] server call failed, planning on-device instead:", e);
           resp = deterministic || { action: "done", reasoning: "No planner available." };
           plannerSource = "on-device";
         }
       }
+      const source = resp.tier || plannerSource;
+      (session.planners ||= []).push(["on-device", "mock", "rules"].includes(source) ? "Local rules"
+        : source === "ollama" ? "Self-hosted Ollama"
+        : ["openrouter","gemini"].includes(source) ? "Hosted " + source : "Unknown planner");
       const serverMs = Math.round(performance.now() - t0);
 
       if (session && session.checklist && typeof TaskChecklist !== "undefined") {
@@ -1495,7 +1545,7 @@ async function phaseRun() {
       // human, which can take seconds on a page that is still settling, so record what the
       // action was aiming at as well - see phaseConfirm.
       const pendingMark = (session.marks || []).find((m) => m.id === resp.mark_id);
-      session.lastAction = { ...resp, _targetLabel: pendingMark?.label || null,
+      session.lastAction = { ...resp, _page: session.pageInfo?.url, _expires: Date.now() + 60000, _targetLabel: pendingMark?.label || null,
                              _targetRole: pendingMark?.role || null };
       if (!verdict.reason) {
         notifyPopup({
@@ -1552,18 +1602,16 @@ async function phaseRun() {
         }
         session.lastNavUrl = resp.value;
         const currentUrl = session.pageInfo?.url || "";
-        const isFromIsroToPortal = /isro\.gov\.in/i.test(currentUrl) && /localhost|127\.0\.0\.1|hr-portal|employee-portal|isrovisionvault/i.test(resp.value);
-        if (isFromIsroToPortal) {
-          notifyPopup({ type: "step", step: session.stepCount, status: "✓ [Privacy Contrast] Verified official telemetry from isro.gov.in (0 unredacted secrets sent). Returning to local demo portal…" });
-          await new Promise(r => setTimeout(r, 1500));
-        } else {
-          notifyPopup({ type: "step", step: session.stepCount, status: "Navigating to " + resp.value });
-        }
+        const dest = new URL(resp.value);
+        if (dest.username || dest.password || !(dest.protocol === "https:" ||
+            (dest.protocol === "http:" && ["localhost","127.0.0.1"].includes(dest.hostname))))
+          return finish({ error: "Unsafe navigation blocked." });
+        notifyPopup({ type: "step", step: session.stepCount, status: "Navigating to " + dest.origin });
+        await chrome.tabs.update(session.tabId, { url: resp.value });
         session.actionLog.push({ action: "navigate", value: resp.value, serverMs, ok: true });
         session.progress.navigated = true;
         guard.record("navigate", null, resp.value, true);
         guard.resetStall();
-        chrome.tabs.update(session.tabId, { url: resp.value });
         await withDeadlineSoft(waitForTabLoad(session.tabId, 15000, resp.value),
                                Math.max(10000, stepDeadline - Date.now()), "navigation");
         await dismissOverlaysOnce();
@@ -1574,10 +1622,12 @@ async function phaseRun() {
       // ── Open new tab ──
       if (actionType === "open_tab" && resp.value) {
         notifyPopup({ type: "step", step: session.stepCount, status: "Opening " + resp.value });
-        session.actionLog.push({ action: "open_tab", value: resp.value, serverMs, ok: true });
+        safeDestination(resp.value);
         // Save current tab context before switching
         pushTabContext();
         const newTabId = await withDeadlineSoft(openTab(resp.value), 20000, "open tab");
+        session.actionLog.push({action: "open_tab", serverMs, ok: Boolean(newTabId)});
+        if (!newTabId) return finish({error: "The requested tab did not open."});
         if (newTabId) {
           session.tabId = newTabId;
           const newTab = await new Promise(r => chrome.tabs.get(newTabId, r));
@@ -1598,9 +1648,9 @@ async function phaseRun() {
           const existing = await getVault();
           const merged = Object.assign({}, existing || {}, result.fields);
           if (typeof VaultManager !== "undefined" && typeof VaultManager.saveVault === "function") {
-            await VaultManager.saveVault(merged);
+            if (!await VaultManager.saveVault(merged)) throw new Error("Vault storage unavailable.");
           } else {
-            await chrome.storage.local.set({ vault: merged });
+            throw new Error("Encrypted vault unavailable.");
           }
           session.progress.vaultStored = true;
           session.actionLog.push({ action: "store_vault", count: Object.keys(result.fields).length, serverMs, ok: true });
@@ -1624,7 +1674,9 @@ async function phaseRun() {
         if (resp.nextUrl) {
           pushTabContext();
           const newTabId = await withDeadlineSoft(openTab(resp.nextUrl), 20000, "open pipeline target tab");
-          if (newTabId) {
+          session.actionLog.push({action: "open_tab", serverMs, ok: Boolean(newTabId)});
+        if (!newTabId) return finish({error: "The requested tab did not open."});
+        if (newTabId) {
             session.tabId = newTabId;
             const newTab = await new Promise(r => chrome.tabs.get(newTabId, r));
             session.windowId = newTab.windowId;
@@ -1843,6 +1895,10 @@ async function phaseRun() {
 
       // ── press_key ──
       if (actionType === "press_key") {
+        if (/^enter$/i.test(resp.value || "Enter") && pendingMark?.role !== "input:search") {
+          return { done: false, needsConfirm: true, confirmReason: "Enter may submit this form or send a message.",
+            action: resp, actionLog: session.actionLog, progress: session.progress };
+        }
         const exec = await withDeadlineSoft(
           executeMarkAction("press_key", resp.mark_id, resp.value || "Enter"), 15000, "press_key",
           { ok: false, error: "press_key timed out." });
@@ -2110,6 +2166,8 @@ async function rescanCurrentTab(resetFilled = false, reason = "agent") {
 
     session.redacted = scan.redacted;
     session.redactionOk = true;
+    session.scanCoverage = scan.sourceBreakdown;
+    session.skippedFrames = scan.frameStats.skipped || !scan.frameStats.merged;
     session.piiCount = scan.piiCount;
     session.semanticScreen = scan.semanticScreen;
     session.privacyBudget = scan.privacyBudget;
@@ -2167,29 +2225,16 @@ async function phaseConfirm() {
   agentBusy = true;
   let exec;
   try {
-    exec = await executeMarkAction(actionType, pending.mark_id, pending.value);
-
-    // The element can move or be re-rendered while the confirmation dialog is open - the whole
-    // point of the dialog is that a human takes their time over it. Observed on an Amazon
-    // results page: "Target element 7523838 is no longer visible" every time, so the safety
-    // gate was effectively a dead end - approve, and nothing happened.
-    //
-    // Re-resolve by what the user was actually shown ("add to cart"), not by an id that
-    // encodes a position the page has since changed. Only the approved label and role are
-    // accepted, so this cannot silently click something else.
-    if (!exec?.ok && pending._targetLabel && /no longer visible|not found|no element/i.test(exec?.error || "")) {
-      await rescanCurrentTab(false, "confirm-retarget");
-      const again = (session.marks || []).find(
-        (m) => (m.label || "") === pending._targetLabel &&
-               (!pending._targetRole || m.role === pending._targetRole));
-      if (again && again.id !== pending.mark_id) {
-        console.log(`[agent] approved target moved; re-resolved "${pending._targetLabel}" -> ${again.id}`);
-        notifyPopup({ type: "step", step: session.stepCount,
-                      status: "The page moved while you were deciding — found the same control again." });
-        pending.mark_id = again.id;
-        exec = await executeMarkAction(actionType, again.id, pending.value);
-      }
+    const tab = await chrome.tabs.get(session.tabId);
+    if (!tab.active || tab.pendingUrl || Date.now() > pending._expires ||
+        tab.url.split(/[?#]/)[0] !== pending._page || !pending._targetLabel) {
+      session.lastAction = null;
+      throw new Error("Approval expired or target unavailable. Scan the page again.");
     }
+    if (!await rescanCurrentTab(false, "confirm-target") || !session.marks.some(m =>
+        m.id === pending.mark_id && m.label === pending._targetLabel && m.role === pending._targetRole))
+      throw new Error("Target changed. Scan the page again.");
+    exec = await executeMarkAction(actionType, pending.mark_id, pending.value);
 
     if (exec?.ok) session.filledIds.push(pending.mark_id);
     session.lastAction = null;
@@ -2253,7 +2298,7 @@ async function provideInput({ value, saveToVault, fieldKey, mark_id } = {}) {
       if (typeof VaultManager !== "undefined" && typeof VaultManager.saveVault === "function") {
         await VaultManager.saveVault(vault);
       } else {
-        await chrome.storage.local.set({ vault });
+        throw new Error("Encrypted storage unavailable.");
       }
     }
   }
@@ -2505,14 +2550,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           });
         });
 
-        const mergedRegions = visionResp?.result?.mergedRegions || [];
-        console.log(`[vision] In-page image scan detected ${mergedRegions.length} sensitive region(s).`);
-
-        if (mergedRegions.length === 0) {
-          sendResponse({ ok: true, redactedDataUrl: rawScreenshot, regionsCount: 0 });
-          return;
-        }
-
+        if (!visionResp?.ok || !visionResp.result?.faceOk || !visionResp.result.ocrOk ||
+            !Array.isArray(visionResp.result.mergedRegions))
+          throw new Error("Image scan incomplete. Both face and OCR detectors must finish.");
+        const mergedRegions = visionResp.result.mergedRegions;
         const redactedImage = await redactImage(rawScreenshot, mergedRegions, 0, 0, "black");
         sendResponse({
           ok: true,
@@ -2631,7 +2672,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           if (typeof VaultManager !== "undefined" && typeof VaultManager.saveVault === "function") {
             await VaultManager.saveVault(vault);
           } else {
-            await chrome.storage.local.set({ vault });
+            throw new Error("Encrypted storage unavailable.");
           }
         }
         await ensureContent(tab.id);
@@ -2661,7 +2702,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         if (typeof VaultManager !== "undefined" && typeof VaultManager.saveVault === "function") {
           await VaultManager.saveVault(merged);
         } else {
-          await chrome.storage.local.set({ vault: merged });
+          throw new Error("Encrypted vault unavailable.");
         }
         sendResponse({ ok: true, stored: result.fields, count: Object.keys(result.fields).length });
       } catch (e) {
@@ -2706,9 +2747,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
-  if (msg.type === "OPEN_DPDP_CERTIFICATE") {
+  if (msg.type === "OPEN_SCAN_SUMMARY") {
     (async () => {
       try {
+        if (!session || sender.tab?.id !== session.tabId) {
+          sendResponse({ok: false, error: "Scan this tab in VisionVault first."});
+          return;
+        }
         const report = await VaultCrypto.generateSessionReport({
           piiCount: session?.piiCount,
           marksCount: session?.marks?.length,

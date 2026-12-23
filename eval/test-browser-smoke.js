@@ -90,6 +90,12 @@ async function main() {
     const video = await fetch(base + "/images/ProtoType%20VisionVault.mp4", { method: "HEAD" });
     assert.equal(video.status, 200);
     assert.equal(video.headers.get("content-type"), "video/mp4");
+    const clip = await fetch(base + "/images/ProtoType%20VisionVault.mp4", {headers: {Range:"bytes=100-199"}});
+    assert.equal(clip.status, 206);
+    assert.equal((await clip.arrayBuffer()).byteLength, 100);
+    assert.equal(clip.headers.get("content-range"), "bytes 100-199/" + video.headers.get("content-length"));
+    const invalid = await fetch(base + "/images/ProtoType%20VisionVault.mp4", {headers: {Range:"bytes=200-100"}});
+    assert.equal(invalid.status, 416);
     await page.waitForFunction(() => document.getElementById("demoVideoPlayer").readyState >= 1);
     await page.focus('[data-seek="12"]');
     await page.keyboard.press("Enter");
@@ -103,6 +109,10 @@ async function main() {
     await page.focus('#stagesGrid button[data-stage="2"]');
     await page.keyboard.press("Enter");
     assert.equal(await page.$eval('#stagesGrid [aria-pressed="true"]', (node) => node.dataset.stage), "2");
+    for (const stage of [1,2,3]) {
+      await page.click('#stagesGrid button[data-stage="' + stage + '"]');
+      assert.match(await page.$eval("#check-result", el => el.textContent), /^PASS/);
+    }
     const firefoxSetup = "#install details:nth-of-type(2)";
     await page.click(firefoxSetup + " summary");
     assert.equal(await page.$eval(firefoxSetup, (node) => node.open), true);
@@ -344,7 +354,24 @@ async function main() {
       }, url, key), plannerUrl, token),
       /blocked sensitive text/,
     );
+    for (const secret of ["TEST0000123", "ABCDE1234F", "4111 1111 1111 1111", "-----BEGIN PRIVATE KEY-----\nfixture\n-----END PRIVATE KEY-----"]) {
+      await assert.rejects(h.worker.evaluate((url, key, value) => callServer({
+        task: "Find field", marks: [{label: value}], privacy_budget: {level: 0}
+      }, url, key), plannerUrl, token, secret), /blocked|BLOCKED/);
+    }
+    await h.worker.evaluate(async () => {
+      const {settings} = await chrome.storage.local.get("settings");
+      await chrome.storage.local.set({settings: {...settings, blockTerms:"restricted fixture"}});
+    });
+    await assert.rejects(h.worker.evaluate((url, key) => callServer({
+      task:"Find RESTRICTED FIXTURE", privacy_budget:{level:0}
+    }, url, key), plannerUrl, token), /Custom privacy/);
+    await assert.rejects(h.worker.evaluate((url,key) => callServer({
+      task:"Inspect", privacy_budget:{level:3}, image:"unverified", redactionVerified:true
+    },url,key),plannerUrl,token), /Image blocked/);
     assert.equal(plannerRequests.length, 1, "blocked prompts never reach the planner");
+    assert.equal(JSON.parse(plannerRequests[0].body).redactedImage, "");
+    assert.equal(await h.worker.evaluate(async () => (await chrome.storage.local.get("blockedEvents")).blockedEvents.length), 7);
     await h.worker.evaluate(() => AuditLog.record({
       task: "Inspect image fixture", url: "http://127.0.0.1:8000/api/agent/step",
       body: "{}", image: "data:image/png;base64,iVBORw0KGgo=", outcome: "ok",

@@ -8,9 +8,11 @@ on:
 
 permissions:
   contents: read
+  deployments: read
 
 jobs:
   browser:
+    needs: planner
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -21,9 +23,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: npm audit --audit-level=high
       - name: Verify the checked-in Vercel release
         run: |
           npm run build:vercel
+          python eval/check-release.py
+          cp public/downloads/SHA256SUMS "$RUNNER_TEMP/sums"
+          npm run build
+          cmp "$RUNNER_TEMP/sums" public/downloads/SHA256SUMS
           diff -qr dist/site public
           cmp dist/site/index.html isro-panel/index.html
           diff -qr dist/site/assets isro-panel/assets
@@ -38,6 +45,24 @@ jobs:
           printf 'VV_CHROME=%s\n' "$(find "$RUNNER_TEMP/chrome" -type f -name chrome -print -quit)" >> "$GITHUB_ENV"
       - run: npm run test:browser
       - run: VV_HEADLESS=1 npm run verify
+      - name: Verify Vercel deployment for the tested revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          for attempt in {1..20}; do
+            deployment=$(gh api "repos/$GITHUB_REPOSITORY/deployments?sha=$REVISION" --jq '.[0].id // empty')
+            if [ -n "$deployment" ]; then
+              url=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$deployment/statuses" --jq '.[0] | select(.state == "success") | .environment_url')
+              if [[ "$url" =~ ^https://[a-z0-9-]+[.]vercel[.]app/?$ ]]; then
+                python eval/check-release.py "$url"
+                exit $?
+              fi
+            fi
+            sleep 6
+          done
+          echo "No successful Vercel deployment for $REVISION"
+          exit 1
       - uses: actions/upload-artifact@v7
         with:
           name: visionvault-browser-packages
@@ -56,6 +81,8 @@ jobs:
           cache: pip
           cache-dependency-path: server/requirements.txt
       - run: python -m pip install -r server/requirements.txt
+      - run: python -m pip install pip-audit
+      - run: pip-audit -r server/requirements.txt
       - run: python eval/test-fallback-chain.py
       - run: python eval/test-planner-http.py
       - name: Run the HTTP response contract

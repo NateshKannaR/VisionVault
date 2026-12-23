@@ -334,12 +334,12 @@
         </div>
         <div>
           <h2>VisionVault Verification Sandbox</h2>
-          <div class="subtitle">Autonomous browser agent evaluation sandbox with fail-closed on-device PII masking.</div>
+          <div class="subtitle">Use synthetic data only. This page cannot verify extension activity.</div>
         </div>
       </div>
       <div class="badge-enclave">
         <span class="sdot"></span>
-        <span>PRIVACY FIREWALL ACTIVE</span>
+        <span>FICTIONAL TEST PAGE</span>
       </div>
     </header>
 
@@ -425,7 +425,7 @@
           </fieldset>
 
           <button type="submit">
-            <i class="fa-solid fa-lock"></i> Submit Mission Records (Zero Cloud Leak)
+            <i class="fa-solid fa-lock"></i> Check sample fields locally
           </button>
         </form>
       </main>
@@ -435,36 +435,10 @@
         
         <div class="sidebar-section-title">
           <i class="fa-solid fa-shield-halved" style="color:var(--accent);"></i>
-          <span>Privacy Firewall™ HUD</span>
+          <span>Local form check</span>
         </div>
 
-        <!-- Telemetry Card -->
-        <div class="firewall-hud-card">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span style="font-family:'Space Grotesk',sans-serif; font-size:12px; font-weight:800; color:#fff;">TELEMETRY AUDIT</span>
-            <span style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--success); background:rgba(16,185,129,0.15); padding:2px 8px; border-radius:4px; font-weight:700;">SAFE TO TRANSMIT</span>
-          </div>
-
-          <div class="hud-stat-grid">
-            <div class="hud-stat-box">
-              <div class="hud-stat-lbl">Raw Pixels</div>
-              <div class="hud-stat-val">0 KB</div>
-            </div>
-            <div class="hud-stat-box">
-              <div class="hud-stat-lbl">PII Egress</div>
-              <div class="hud-stat-val">0 bytes</div>
-            </div>
-            <div class="hud-stat-box">
-              <div class="hud-stat-lbl">Privacy Budget</div>
-              <div class="hud-stat-val" style="color:var(--accent); font-size:11px;">LEVEL 0</div>
-            </div>
-            <div class="hud-stat-box">
-              <div class="hud-stat-lbl">Algorithm</div>
-              <div class="hud-stat-val" style="color:var(--primary); font-size:11px;">Verhoeff+Luhn</div>
-            </div>
-          </div>
-        </div>
-
+        <p>Local test only. Open the extension to inspect detected fields and planner requests. No firewall status is available to this page.</p>
         <!-- PII ground truth test block for automated evaluators -->
         <div class="pii-card">
           <strong>⚠ PII Ground Truth Adversarial Block</strong><br />
@@ -483,7 +457,7 @@
           </svg>
           <div style="font-size:11px; line-height:1.45;">
             <strong style="color:#fff;">Biometric Photo Badge</strong><br />
-            <span style="color:var(--muted);">UltraFace-RFB-320 ONNX Local Enclave</span>
+            <span style="color:var(--muted);">Sample image for face detection</span>
           </div>
         </div>
 
@@ -514,7 +488,7 @@
           </div>
         </div>
 
-        <div id="result">✓ Form committed locally! (Zero raw values transmitted)</div>
+        <div id="result">No check yet.</div>
       </aside>
 
     </div>
@@ -523,7 +497,11 @@
   <script>
     function handleSubmit(e) {
       e.preventDefault();
-      document.getElementById("result").style.display = "block";
+      const result = document.getElementById("result");
+      const fields = [...new FormData(e.target).values()];
+      result.textContent = fields.filter(v => String(v).trim()).length + " of " + fields.length +
+        " fields have values. This example does not save or submit records.";
+      result.style.display = "block";
     }
 
     const obsBtn = document.getElementById("triggerObstacleBtn");

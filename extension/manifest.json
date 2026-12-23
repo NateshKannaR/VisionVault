@@ -14,8 +14,7 @@
     "downloads"
   ],
   "host_permissions": [
-    "<all_urls>",
-    "file://*/*"
+    "<all_urls>"
   ],
   "background": {
     "service_worker": "background.js"
@@ -44,7 +43,9 @@
   "content_scripts": [
     {
       "matches": [
-        "<all_urls>"
+        "https://*/*",
+        "http://*/*",
+        "file:///*"
       ],
       "js": [
         "prompt-scrubber.js",

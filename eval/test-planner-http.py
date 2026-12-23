@@ -95,6 +95,12 @@ class PlannerHTTP(unittest.TestCase):
         self.assertFalse(result.pop("partial"))
         self.assertEqual(result, json.loads(step[2]))
 
+    def test_strict_requires_inference(self):
+        for route in ("/api/agent/step", "/plan-action", "/api/agent/step/stream"):
+            status, _, body = self.request("POST", route, {"task": "search for optics", "require_ai": True})
+            self.assertEqual(status, 503)
+            self.assertEqual(json.loads(body)["detail"]["code"], "no_usable_ai_action")
+
     def test_request_policy(self):
         route = "/api/agent/step"
         payload = {"task": "fixture task", "privacy_budget": {"level": 0}, "redactedImage": "fixture"}

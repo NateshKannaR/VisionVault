@@ -1589,6 +1589,23 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
+  if (msg.type === "MISSION_EVIDENCE") {
+    if (!["https://www.isro.gov.in", "https://isro.gov.in"].includes(location.origin)) {
+      sendResponse(null);
+      return;
+    }
+    const fields = {};
+    const keys = new Set("mission_name centre mandate crew_count orbit duration recovery vehicle crew_module service_module ces lss tps precursor training milestone contact satellite_name mission_id launch_date orbit_type".split(" "));
+    for (const row of document.querySelectorAll("table tr")) {
+      if (row.cells.length !== 2 || !row.getClientRects().length) continue;
+      const key = row.cells[0].innerText.trim().toLowerCase().replace(/:$/, "").replace(/\s+/g, "_");
+      const value = row.cells[1].innerText.trim();
+      if (keys.has(key) && value && value.length <= 320 && !PromptScrubber.detectPromptInjection(value).detected)
+        fields[key] = value;
+    }
+    sendResponse({url: location.origin + location.pathname, at: Date.now(), fields});
+    return;
+  }
   if (msg.type === "GET_PAGE_INFO") {
     sendResponse(getPageInfo());
     return true;
@@ -2184,9 +2201,9 @@ function initInPageShield() {
       <div class="vv-proc-card">
         <div style="font-size:28px;margin-bottom:8px;">🛡️</div>
         <div class="vv-proc-title">Zero-Trust RAM Redaction</div>
-        <div class="vv-proc-sub">${fileName} · ${fileType}</div>
+        <div class="vv-proc-sub">${fileType}</div>
         <div class="vv-proc-bar"><div class="vv-proc-bar-fill"></div></div>
-        <div class="vv-proc-note">Sanitizing 100% locally in memory · Zero data leaves device</div>
+        <div class="vv-proc-note">Scanning locally. Review results before sharing.</div>
       </div>
     `;
     document.body.appendChild(overlay);
@@ -2208,8 +2225,9 @@ function initInPageShield() {
         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
         <polyline points="9 12 11 14 15 10"/>
       </svg>
-      <div>${message}</div>
+      <div></div>
     `;
+    toast.lastElementChild.textContent = String(message).replace(/<[^>]+>/g, "");
     document.body.appendChild(toast);
     setTimeout(() => {
       if (toast.parentNode) {
@@ -2460,6 +2478,7 @@ function initInPageShield() {
 
     if (isImage) {
       const reader = new FileReader();
+      reader.onerror = () => { hideProcessingOverlay(); showToast("Image read failed. Attachment blocked.", true); };
       reader.onload = function () {
         chrome.runtime.sendMessage({
           type: "REDACT_IMAGE_BLOB",
@@ -2468,30 +2487,21 @@ function initInPageShield() {
           hideProcessingOverlay();
           if (chrome.runtime.lastError || !resp || !resp.ok) {
             console.warn("[VisionVault] REDACT_IMAGE_BLOB notice:", chrome.runtime.lastError?.message || resp?.error);
-            showToast(`⚠️ <strong>VisionVault Reloaded</strong>: Please refresh this page (F5) to re-arm the shield before pasting!`, true);
+            showToast("Attachment blocked. " + (resp?.error || "Vision service unavailable."), true);
             return;
           }
 
-          if (resp && resp.ok && resp.redactedDataUrl && (resp.regionsCount > 0)) {
-            const count = resp.regionsCount || 0;
-            sessionRedactions += count;
+          if (!resp.redactedDataUrl) return showToast("Image blocked. No masked output available.", true);
+          try {
+            const cleanBlob = await (await fetch(resp.redactedDataUrl)).blob();
+            const cleanFile = new File([cleanBlob], "redacted.png", {type:"image/png"});
+            cleanFile.isVvSynthetic = true;
+            cleanFile.__vvRedacted = true;
+            sessionRedactions += resp.regionsCount;
             updateComposerPillUI();
-            showToast(`🛡️ <strong>VisionVault</strong>: Blacked out ${count} sensitive region(s) in "${file.name}"!`, true);
-
-            try {
-              const res = await fetch(resp.redactedDataUrl);
-              const cleanBlob = await res.blob();
-              const cleanFile = new File([cleanBlob], file.name || "redacted_image.png", { type: "image/png" });
-              cleanFile.isVvSynthetic = true;
-              cleanFile.__vvRedacted = true;
+            if (window.confirm("Detected " + resp.regionsCount + " regions. Detection may miss content. Attach the processed image?"))
               dispatchCleanFileToChat(cleanFile, mode, targetEl);
-            } catch (_) {}
-          } else {
-            showToast(`🛡️ VisionVault: Image "${file.name}" clean. Zero secrets detected.`, false);
-            file.isVvSynthetic = true;
-            file.__vvRedacted = true;
-            dispatchCleanFileToChat(file, mode, targetEl);
-          }
+          } catch { showToast("Image processing unavailable. Attachment blocked.", true); }
         });
       };
       reader.readAsDataURL(file);
@@ -2500,45 +2510,22 @@ function initInPageShield() {
 
     if (isDoc) {
       const Scrubber = window.PdfScrubber || globalThis.PdfScrubber;
-      if (!Scrubber) {
-        hideProcessingOverlay();
-        file.isVvSynthetic = true;
-        dispatchCleanFileToChat(file, mode, targetEl);
-        return;
-      }
       try {
-        const res = await Scrubber.redactDocument(file, file.name);
-        hideProcessingOverlay();
-        if (res && res.findings && res.findings.length > 0) {
-          sessionRedactions += res.findings.length;
-          lastRedactedDoc = res;
-          Object.assign(globalSessionMap, res.tokenMap || {});
-          updateComposerPillUI();
-          renderTokenChipsBar();
-
-          const summaryTokens = res.findings.map(f => f.token).slice(0, 3).join(", ");
-          const extra = res.findings.length > 3 ? ` +${res.findings.length - 3} more` : "";
-          showToast(`🛡️ <strong>VisionVault</strong>: Auto-redacted ${res.findings.length} secret(s) in "${file.name}" <span class="vv-toast-badge">[${summaryTokens}${extra}]</span>`, true);
-
-          // Upload sanitized document file to ChatGPT (PrivacyScrubber pattern)
-          const baseName = file.name.replace(/\.[^/.]+$/, "");
-          const scrubbedFileName = `${baseName}_scrubbed.txt`;
-          const cleanDocFile = new File([res.sanitizedText], scrubbedFileName, { type: "text/plain" });
-          cleanDocFile.isVvSynthetic = true;
-          cleanDocFile.__vvRedacted = true;
-          dispatchCleanFileToChat(cleanDocFile, mode, targetEl);
-        } else {
-          showToast(`🛡️ VisionVault: Document "${file.name}" clean. Zero secrets detected.`, false);
-          file.isVvSynthetic = true;
-          file.__vvRedacted = true;
-          dispatchCleanFileToChat(file, mode, targetEl);
-        }
+        if (!Scrubber) throw new Error("Document detector unavailable.");
+        const res = await Scrubber.redactDocument(file, file.name, {maxTextLength: 500000});
+        if (!res?.sanitizedText?.trim()) throw new Error("No readable text.");
+        sessionRedactions += res.findings.length;
+        Object.assign(globalSessionMap, res.tokenMap || {});
+        updateComposerPillUI();
+        renderTokenChipsBar();
+        const doc = new File([res.sanitizedText], "scrubbed.txt", {type:"text/plain"});
+        doc.isVvSynthetic = true;
+        doc.__vvRedacted = true;
+        if (window.confirm("Attach extracted text only? " + res.findings.length + " matches. Images and layout are excluded."))
+          dispatchCleanFileToChat(doc, mode, targetEl);
       } catch (err) {
-        hideProcessingOverlay();
-        console.warn("[VisionVault] Document scan warning:", err);
-        file.isVvSynthetic = true;
-        dispatchCleanFileToChat(file, mode, targetEl);
-      }
+        showToast("Attachment blocked. " + err.message, true);
+      } finally { hideProcessingOverlay(); }
     }
   }
 
@@ -2554,6 +2541,7 @@ function initInPageShield() {
         return isEnv || ["pdf", "txt", "csv", "json", "md", "py", "js", "ts", "log", "yaml", "yml", "toml", "sql", "sh", "bash", "xml", "ini", "cfg", "conf", "jsx", "tsx", "html", "css", "dockerfile", "png", "jpg", "jpeg", "webp", "bmp"].includes(ext);
       });
       if (!hasInterceptable) return;
+      target.value = "";
 
       e.preventDefault();
       e.stopPropagation();
@@ -2733,7 +2721,7 @@ function initInPageShield() {
           </svg>
           Protected Session Tokens (${activeTokens.length})
         </div>
-        <div>Hover preview · Click ✕ to restore</div>
+        <div>Copy one value with approval</div>
       </div>
       <div class="vv-chips-list"></div>
     `;
@@ -2742,41 +2730,24 @@ function initInPageShield() {
     for (const [token, original] of activeTokens) {
       const chip = document.createElement("div");
       chip.className = "vv-token-chip";
-      chip.innerHTML = `
-        <span>${token}</span>
-        <div class="vv-chip-lens">Original: <strong>${original}</strong></div>
-        <button type="button" class="vv-chip-restore" title="Restore original value">✕</button>
-      `;
-
-      chip.querySelector(".vv-chip-restore").addEventListener("click", (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        delete globalSessionMap[token];
-        const composer = findComposerElement();
-        if (composer) {
-          const cur = composer.tagName === "TEXTAREA" || composer.tagName === "INPUT" ? composer.value : (composer.innerText || composer.textContent || "");
-          if (cur.includes(token)) {
-            injectScrubbedTextToComposer(cur.split(token).join(original));
-          }
-        }
-        renderTokenChipsBar();
-        updateComposerPillUI();
-        showToast(`Restored "${original}"`);
+      chip.textContent = token;
+      const restore = document.createElement("button");
+      restore.type = "button";
+      restore.className = "vv-chip-restore";
+      restore.textContent = "Copy";
+      restore.addEventListener("click", async event => {
+        if (!event.isTrusted || !window.confirm("Copy this private value to the system clipboard?")) return;
+        try {
+          await navigator.clipboard.writeText(original);
+          showToast("Selected value copied.");
+        } catch { showToast("Clipboard access unavailable."); }
       });
-
+      chip.appendChild(restore);
       list.appendChild(chip);
     }
   }
 
   // ── In-Composer Pill & Real-Time Threat Radar ──
-  let autoUnmaskEnabled = (function () {
-    try {
-      return localStorage.getItem("vv_auto_unmask") !== "false";
-    } catch (_) {
-      return true;
-    }
-  })();
-
   function updateComposerPillUI() {
     const pill = document.querySelector(".vv-composer-pill");
     const composer = findComposerElement();
@@ -2861,7 +2832,7 @@ function initInPageShield() {
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           <span>🛡️ VV Active</span>
         `;
-        pill.setAttribute("title", "VisionVault Shield Active (100% On-Device RAM Redaction)");
+        pill.setAttribute("title", "VisionVault Shield Active (Local detection)");
         composer.classList.remove("vv-composer-alert-glow");
         const ribbon = document.getElementById("vv-live-ribbon");
         if (ribbon) ribbon.remove();
@@ -2875,7 +2846,7 @@ function initInPageShield() {
   function createComposerPill() {
     const pill = document.createElement("div");
     pill.className = "vv-composer-pill";
-    pill.setAttribute("title", "VisionVault Shield Active (100% On-Device RAM Redaction)");
+    pill.setAttribute("title", "VisionVault Shield Active (Local detection)");
     pill.innerHTML = `
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
       <span>🛡️ VV Active</span>
@@ -2911,7 +2882,7 @@ function initInPageShield() {
         </div>
         <div class="vv-popover-status">
           <span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#10b981;"></span>
-          100% RAM ISOLATED
+          LOCAL TEXT CHECK
         </div>
       </div>
       <div class="vv-popover-desc">
@@ -2928,13 +2899,6 @@ function initInPageShield() {
         </div>
       </div>
 
-      <div class="vv-popover-toggle-row">
-        <label class="vv-toggle-label" for="vv-auto-unmask-toggle">
-          <span>⚡ Auto De-Scrub Responses</span>
-          <input type="checkbox" id="vv-auto-unmask-toggle" ${autoUnmaskEnabled ? "checked" : ""}>
-        </label>
-      </div>
-
       <button type="button" class="vv-popover-btn" id="vv-scrub-input-btn">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
         Scrub Active Prompt <span class="vv-kbd-hint">Ctrl+Shift+S</span>
@@ -2945,7 +2909,7 @@ function initInPageShield() {
           Copy Scrubbed
         </button>
         <button type="button" class="vv-popover-btn vv-btn-secondary" id="vv-reveal-chat-btn" style="flex:1;">
-          Unmask All Chat
+          Copy restored selection
         </button>
       </div>
 
@@ -2954,7 +2918,7 @@ function initInPageShield() {
       </button>
 
       <button type="button" class="vv-popover-btn" id="vv-dpdp-cert-btn" style="width:100%;background:linear-gradient(135deg, #059669 0%, #047857 100%);">
-        📜 DPDP Act 2023 Compliance Certificate
+        Open last extension scan summary
       </button>
 
       <button type="button" class="vv-popover-btn vv-btn-ghost" id="vv-clear-tokens-btn" style="color:#f43f5e;font-size:10px;">
@@ -2966,40 +2930,12 @@ function initInPageShield() {
       exportSanitizedChat();
     });
 
-    popover.querySelector("#vv-dpdp-cert-btn")?.addEventListener("click", async () => {
+    popover.querySelector("#vv-dpdp-cert-btn").addEventListener("click", async (event) => {
+      if (!event.isTrusted) return;
       try {
-        const cryptoModule = window.VaultCrypto || globalThis.VaultCrypto;
-        if (cryptoModule && cryptoModule.generateDpdpComplianceCertificate) {
-          const cert = await cryptoModule.generateDpdpComplianceCertificate({
-            task: "In-Page AI Chat Session (Zero-Trust RAM Scrubbing)",
-            url: window.location.href,
-            piiCount: sessionRedactions,
-            marksCount: Object.keys(globalSessionMap).length,
-            timings: { clientScan: 0, ocrMs: 0 },
-            actions: []
-          });
-          const win = window.open("", "_blank");
-          if (win) {
-            win.document.write(cert.htmlCertificate);
-            win.document.close();
-          }
-          showToast(`📜 Sovereign DPDP Certificate Generated! Hash: ${cert.auditReport.cryptographicIntegrity.sha256Hash.slice(0, 16)}...`);
-        } else {
-          showToast("Opening Sovereign Compliance Certificate from extension panel...");
-          chrome.runtime.sendMessage({ type: "OPEN_DPDP_CERTIFICATE" });
-        }
-      } catch (err) {
-        showToast("Certificate generation notice: " + err.message);
-      }
-    });
-
-    popover.querySelector("#vv-auto-unmask-toggle")?.addEventListener("change", (e) => {
-      autoUnmaskEnabled = !!e.target.checked;
-      try {
-        localStorage.setItem("vv_auto_unmask", autoUnmaskEnabled ? "true" : "false");
-      } catch (_) {}
-      showToast(autoUnmaskEnabled ? "⚡ Auto De-Scrub Enabled: ChatGPT responses will restore tokens locally!" : "Auto De-Scrub Disabled.");
-      if (autoUnmaskEnabled) revealTokensInChat(false);
+        const reply = await chrome.runtime.sendMessage({ type: "OPEN_SCAN_SUMMARY" });
+        if (!reply?.ok) showToast(reply?.error || "Scan summary unavailable.");
+      } catch { showToast("Scan summary unavailable. Reload the extension."); }
     });
 
     popover.querySelector("#vv-scrub-input-btn").addEventListener("click", () => {
@@ -3019,8 +2955,17 @@ function initInPageShield() {
       }).catch(() => {});
     });
 
-    popover.querySelector("#vv-reveal-chat-btn").addEventListener("click", () => {
-      revealTokensInChat(true);
+    popover.querySelector("#vv-reveal-chat-btn").addEventListener("click", async (event) => {
+      if (!event.isTrusted) return;
+      const selection = window.getSelection()?.toString();
+      if (!selection) return showToast("Select a response containing tokens first.");
+      const restored = PromptScrubber.unmask(selection, globalSessionMap);
+      if (restored === selection) return showToast("No matching session tokens in this selection.");
+      if (!window.confirm("Copy restored values to the system clipboard? Other applications may read them.")) return;
+      try {
+        await navigator.clipboard.writeText(restored);
+        showToast("Restored selection copied.");
+      } catch { showToast("Clipboard access unavailable."); }
     });
 
     popover.querySelector("#vv-clear-tokens-btn")?.addEventListener("click", () => {
@@ -3056,159 +3001,11 @@ function initInPageShield() {
     }, 10);
   }
 
-  function autoUnmaskElement(el) {
-    if (!autoUnmaskEnabled || !el || Object.keys(globalSessionMap).length === 0) return;
-    if (el.tagName === "TEXTAREA" || el.tagName === "INPUT" || el.isContentEditable || el.closest?.('#prompt-textarea, [data-testid="prompt-textarea"]')) return;
-
-    const txt = el.textContent || "";
-    let matchFound = false;
-    for (const token of Object.keys(globalSessionMap)) {
-      if (txt.includes(token)) {
-        matchFound = true;
-        break;
-      }
-    }
-    if (!matchFound) return;
-
-    function escapeHtml(str) {
-      if (!str) return "";
-      return String(str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#039;");
-    }
-
-    function renderTokenPillHtml(token, original, isRevealed) {
-      const revealedClass = isRevealed ? "revealed" : "";
-      const displayText = isRevealed ? original : token;
-      const btnIcon = isRevealed ? "🔒" : "👁️";
-      const btnTitle = isRevealed ? "Mask this token" : "Reveal this token";
-      return `<span class="vv-token-pill ${revealedClass}" data-token="${escapeHtml(token)}" data-orig="${encodeURIComponent(original)}"><span class="vv-token-text">${escapeHtml(displayText)}</span><span class="vv-token-lens"><span class="vv-lens-title">🛡️ Privacy Lens</span>${escapeHtml(original)}</span><button type="button" class="vv-token-toggle" title="${btnTitle}">${btnIcon}</button></span>`;
-    }
-
-    let html = el.innerHTML;
-    for (const [token, original] of Object.entries(globalSessionMap)) {
-      if (html.includes(token) && !html.includes(`data-token="${token}"`)) {
-        html = html.split(token).join(renderTokenPillHtml(token, original, autoUnmaskEnabled));
-      }
-    }
-    el.innerHTML = html;
-  }
-
-  function setupAutoUnmaskObserver() {
-    const chatObserver = new MutationObserver((mutations) => {
-      if (!autoUnmaskEnabled || Object.keys(globalSessionMap).length === 0) return;
-      for (const m of mutations) {
-        for (const node of m.addedNodes) {
-          if (node.nodeType === 1) {
-            if (node.matches?.('[data-message-author-role="assistant"], .agent-turn, div.markdown.prose, [data-message-model-slug], pre, code')) {
-              autoUnmaskElement(node);
-            } else {
-              const targets = node.querySelectorAll?.('[data-message-author-role="assistant"], .agent-turn, div.markdown.prose, pre, code');
-              if (targets && targets.length > 0) {
-                targets.forEach(t => autoUnmaskElement(t));
-              }
-            }
-          }
-        }
-      }
-    });
-    chatObserver.observe(document.body, { childList: true, subtree: true });
-
-    // Intercept ChatGPT's code copy buttons so clipboard receives real unmasked code
-    document.addEventListener("click", function (e) {
-      const copyBtn = e.target.closest?.('button[class*="copy" i], button[aria-label*="copy" i], [data-testid*="copy" i]');
-      if (!copyBtn) return;
-      const block = copyBtn.closest?.('pre, .code-block, div:has(> pre)') || copyBtn.parentElement;
-      if (!block) return;
-      const codeEl = block.querySelector?.('code') || block;
-      let text = codeEl.innerText || codeEl.textContent || "";
-      let replaced = false;
-      for (const [token, orig] of Object.entries(globalSessionMap)) {
-        if (text.includes(token)) {
-          text = text.split(token).join(orig);
-          replaced = true;
-        }
-      }
-      if (replaced) {
-        try {
-          navigator.clipboard.writeText(text);
-          showToast("🛡️ VisionVault: Code copied with credentials unmasked locally!");
-        } catch (_) {}
-      }
-    }, true);
-
-    // Click delegation for 1-click Selective De-Scrubbing toggle
-    document.addEventListener("click", function (e) {
-      const toggleBtn = e.target.closest?.(".vv-token-toggle");
-      if (!toggleBtn) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const pill = toggleBtn.closest(".vv-token-pill");
-      if (!pill) return;
-      const token = pill.getAttribute("data-token");
-      let orig = globalSessionMap[token];
-      if (!orig && pill.getAttribute("data-orig")) {
-        try { orig = decodeURIComponent(pill.getAttribute("data-orig")); } catch (_) {}
-      }
-      if (!orig) return;
-
-      const isRevealed = pill.classList.toggle("revealed");
-      const textEl = pill.querySelector(".vv-token-text");
-      if (textEl) {
-        textEl.textContent = isRevealed ? orig : token;
-      }
-      toggleBtn.textContent = isRevealed ? "🔒" : "👁️";
-      toggleBtn.title = isRevealed ? "Mask this token" : "Reveal this token";
-    }, true);
-  }
-
-  function revealTokensInChat(showNotification = true) {
-    const turns = document.querySelectorAll('[data-message-author-role="assistant"], .agent-turn, div.markdown.prose, [data-message-model-slug], pre, code');
-    let revealedCount = 0;
-    for (const turn of turns) {
-      let html = turn.innerHTML;
-      for (const [token, original] of Object.entries(globalSessionMap)) {
-        if (html.includes(token) && !html.includes(`data-token="${token}"`)) {
-          html = html.split(token).join(renderTokenPillHtml(token, original, true));
-          revealedCount++;
-        }
-      }
-      turn.innerHTML = html;
-      const pills = turn.querySelectorAll('.vv-token-pill');
-      pills.forEach(p => {
-        if (!p.classList.contains("revealed")) {
-          p.classList.add("revealed");
-          const t = p.getAttribute("data-token");
-          let orig = globalSessionMap[t];
-          if (!orig && p.getAttribute("data-orig")) {
-            try { orig = decodeURIComponent(p.getAttribute("data-orig")); } catch (_) {}
-          }
-          if (orig) {
-            const txt = p.querySelector(".vv-token-text");
-            if (txt) txt.textContent = orig;
-            const btn = p.querySelector(".vv-token-toggle");
-            if (btn) {
-              btn.textContent = "🔒";
-              btn.title = "Mask this token";
-            }
-          }
-          revealedCount++;
-        }
-      });
-    }
-    if (showNotification) {
-      showToast(`🛡️ VisionVault: Restored ${revealedCount} token(s) locally in response!`);
-    }
-  }
-
   function exportSanitizedChat() {
     let markdown = `# 🛡️ VisionVault Sanitized Chat Export\n`;
     markdown += `**Export Date:** ${new Date().toISOString()}\n`;
     markdown += `**Origin URL:** ${window.location.origin}\n`;
-    markdown += `**Privacy Seal:** 🔒 100% Sanitized (Zero Raw Secrets / Client-Side Masked)\n\n---\n\n`;
+    markdown += `**Scope:** Pattern-based redaction. Review before sharing.\n\n---\n\n`;
 
     const exportedMessages = [];
 
@@ -3298,9 +3095,9 @@ function initInPageShield() {
       updateComposerPillUI();
       renderTokenChipsBar();
       showToast(`🛡️ VisionVault: Sanitized ${res.matches.length} item(s) in prompt!`, true);
-      if (autoUnmaskEnabled) revealTokensInChat(false);
+
     } else {
-      showToast("🛡️ VisionVault: No secrets or PII detected in prompt. Ready to send!", false);
+      showToast("🛡️ VisionVault: No pattern matches. Review before sending.", false);
     }
   }
 
@@ -3380,7 +3177,7 @@ function initInPageShield() {
   setupSubmitInterceptors();
 
   // Initialize auto-unmask observer for streaming assistant responses
-  setupAutoUnmaskObserver();
+
 
   // Periodic poll & observer for dynamic SPA re-renders
   tryMountComposerPill();

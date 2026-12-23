@@ -39,14 +39,14 @@ To add hand-recorded results, copy `eval/results/manual-eval.example.json` to
 ## Headline results (AUTOMATED)
 
 Across 7 fixture pages, 3 scans each,
-undefined annotated sensitive regions in total.
+n/a annotated sensitive regions in total.
 
 | Metric | Result | What it measures |
 | :--- | :---: | :--- |
 | PII recall | **100.0%** | share of annotated sensitive regions covered by a redaction box |
 | PII precision | **100.0%** | redactions that hid something annotated sensitive, not something annotated safe |
 | Redaction tightness (IoU) | **94.7%** | how closely each mask matches the region it hides |
-| Pixel leaks | **undefined** | regions whose original ink survived into the returned PNG |
+| Pixel leaks | **n/a** | regions whose original ink survived into the returned PNG |
 | Surviving ink | **0.00%** | share of each region's original ink left unpainted (lower is better) |
 | Mean masked fraction | **97.9%** | share of ground-truth pixels actually painted over |
 | Visual-context recall | **100.0%** | interactive elements the agent tagged, of those it should |
@@ -84,7 +84,7 @@ inspected by eye rather than taken on trust.
 | Pixel-only receipt (DOM blind spot) | 0 | 0 | 0 | 0 |
 | Product results (multi-step journey) | 1 | 0 | 0 | 0 |
 
-Across the suite, **undefined** ground-truth regions were covered only by
+Across the suite, **n/a** ground-truth regions were covered only by
 OCR-sourced detections — no DOM rule and no face box reached them.
 
 ### Latency vs coverage (the trade-off, measured)
@@ -93,7 +93,7 @@ The same pages, the same pipeline, scanned twice: once with OCR on, once with it
 
 | Profile | Mean latency | PII recall | Pixel leaks |
 | :--- | :---: | :---: | :---: |
-| Full — DOM + face + OCR | n/a | 100.0% | undefined |
+| Full — DOM + face + OCR | n/a | 100.0% | n/a |
 | Fast — DOM + face, no OCR | 147ms | 85.7% | 4 |
 
 | Stage | Mean cost |

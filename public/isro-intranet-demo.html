@@ -171,6 +171,19 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent);}
   </div>
 
   <main class="main" id="workspace-content" tabindex="-1">
+    <aside style="padding:10px;background:#13293b;color:#d0f3ff;font-size:14px;line-height:1.5" role="note">Fictional training portal · Synthetic records only · No ISRO affiliation.
+      <span id="syncScope">Browser storage only. Server sync unavailable.</span>
+    </aside>
+    <script>
+    async function demoRequest(url, options) {
+      if (!["localhost", "127.0.0.1"].includes(location.hostname)) throw new Error("Static demo");
+      const response = await fetch(url, options);
+      document.getElementById("syncScope").textContent = response.ok ?
+        "Local demo API responded. Verify individual saves." : "Sync unavailable — HTTP " + response.status;
+      if (!response.ok) throw new Error("Demo API " + response.status);
+      return response;
+    }
+    </script>
 
     <div class="page active" id="page-messages">
       <div class="workspace-chat-title"><h1 class="page-title" tabindex="-1">Secure messages</h1></div>
@@ -221,7 +234,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent);}
         <div class="fsection">Residential Address</div>
         <div class="fg"><label>Current Address</label><textarea name="address" rows="2"></textarea></div>
         <button class="submit-btn" onclick="showToast('form-hr')">Submit Update</button>
-        <div class="toast" id="toast-form-hr"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>HR record updated.</div>
+        <div class="toast" id="toast-form-hr"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>Local form preview only. No record saved.</div>
       </div>
     </div>
 
@@ -243,7 +256,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent);}
           </div>
         </div>
         <button class="submit-btn" onclick="showToast('form-payroll')">Save Changes</button>
-        <div class="toast" id="toast-form-payroll"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>Payroll record updated.</div>
+        <div class="toast" id="toast-form-payroll"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>Local form preview only. No record saved.</div>
       </div>
     </div>
 
@@ -261,7 +274,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent);}
           </td></tr>
         </table>
         <button class="submit-btn" onclick="showToast('form-it')">Update Registry</button>
-        <div class="toast" id="toast-form-it"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>IT record updated.</div>
+        <div class="toast" id="toast-form-it"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>Local form preview only. No record saved.</div>
       </div>
     </div>
 
@@ -292,7 +305,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent);}
           </div>
         </div>
         <button class="submit-btn" onclick="showToast('form-housing')">Confirm Allotment</button>
-        <div class="toast" id="toast-form-housing"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>Housing record updated.</div>
+        <div class="toast" id="toast-form-housing"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>Local form preview only. No record saved.</div>
       </div>
     </div>
 
@@ -311,7 +324,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--accent);}
           <div><label>Age</label><input type="number" name="dep1_age" /></div>
         </div>
         <button class="submit-btn" onclick="showToast('form-medical')">Save Details</button>
-        <div class="toast" id="toast-form-medical"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>Medical record updated.</div>
+        <div class="toast" id="toast-form-medical"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>Local form preview only. No record saved.</div>
       </div>
     </div>
 
@@ -335,6 +348,10 @@ document.querySelectorAll(".nav-item").forEach(item => {
 
 function showToast(id) {
   const t = document.getElementById("toast-" + id);
+  const fields = document.getElementById(id).querySelectorAll("input, select, textarea");
+  t.textContent = Array.from(fields).filter(el => el.value.trim()).length + " of " + fields.length +
+    " fields have values. Local preview only. Nothing saved.";
+  t.setAttribute("role", "status");
   t.classList.add("show");
   setTimeout(() => t.classList.remove("show"), 2500);
 }
@@ -350,7 +367,14 @@ function sendMessage() {
   row.className = "msg-row out";
   const now = new Date();
   const time = now.getHours().toString().padStart(2,"0") + ":" + now.getMinutes().toString().padStart(2,"0");
-  row.innerHTML = `<div class="bubble out">${text}<div class="meta">${time}</div></div>`;
+  const bubble = document.createElement("div");
+  bubble.className = "bubble out";
+  bubble.textContent = text;
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  meta.textContent = time + " · local preview";
+  bubble.appendChild(meta);
+  row.appendChild(bubble);
   box.appendChild(row);
   box.scrollTop = box.scrollHeight;
   input.value = "";

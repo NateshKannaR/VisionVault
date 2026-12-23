@@ -2022,3 +2022,8 @@ textarea#task { min-height: 82px; background: var(--bg); }
 }
 .tool-result:hover, .tool-result:focus-visible { background: var(--accent-soft); }
 .tool-result span { font-size: 11px; color: var(--text-muted); }
+.ops-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0}
+.ops-grid div,.ops-access{padding:12px;border:1px solid #74879866;border-radius:12px;overflow-wrap:anywhere;font-size:.82rem}
+.ops-grid strong{display:block;margin-top:6px;font-size:.94rem;line-height:1.4}
+.ops-access{margin-bottom:12px}
+.ops-access summary{cursor:pointer}

@@ -922,6 +922,26 @@
     </button>
     <div class="toast" id="settingsStatus" role="status" aria-live="polite"></div>
 
+    <div class="card diag" id="enterprisePolicyCard">
+      <div class="card-head">
+        <span><svg class="ic" viewBox="0 0 24 24"><use href="#i-shield"/></svg> Enterprise policy</span>
+        <span class="pill" id="policyStatusBadge">Default</span>
+      </div>
+      <p class="hint">Rules enforced in the background worker before navigation or planner requests.</p>
+      <div class="field">
+        <label class="field-label" for="policyJsonInput">Policy JSON</label>
+        <textarea class="input shield-editor" id="policyJsonInput" rows="5" spellcheck="false" autocomplete="off" placeholder='{"name":"Team Policy","localOnly":true,"allowedProviders":["offline","ollama"],"blockedDomains":["example.invalid"]}'></textarea>
+      </div>
+      <div class="shield-actions">
+        <button type="button" class="btn btn-primary btn-sm" id="policySaveBtn">Validate &amp; apply</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="policyLoadDefaultBtn">Load template</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="policyExportBtn">Export</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="policyClearBtn">Reset</button>
+      </div>
+      <p class="hint" id="policyConflicts" role="status" hidden></p>
+      <div class="toast" id="policyStatus" role="status" aria-live="polite"></div>
+    </div>
+
     <div class="card diag">
       <div class="card-head">
         <span><svg class="ic" viewBox="0 0 24 24"><use href="#i-server"/></svg> Backend</span>
@@ -984,6 +1004,10 @@
           <button type="button" class="btn btn-ghost btn-sm" id="loadPromptSample">Try sample</button>
         </div>
         <textarea id="rawPromptInput" class="input shield-editor" rows="6" maxlength="50000" spellcheck="false" autocomplete="off" placeholder="Paste text to mask personal information and credentials"></textarea>
+        <div class="field">
+          <label class="field-label" for="shieldCustomTerm">Custom sensitive term (optional)</label>
+          <input id="shieldCustomTerm" class="input" type="text" maxlength="80" spellcheck="false" autocomplete="off" placeholder="e.g. PROJECT-FALCON" />
+        </div>
         <div class="shield-actions">
           <button type="button" class="btn btn-primary" id="scrubPromptBtn" disabled>
             <svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-shield"/></svg><span>Mask text</span>
@@ -995,6 +1019,8 @@
 
       <div class="card shield-card shield-result" id="scrubFindingsWrap" hidden>
         <div class="panel-toolbar"><h2><label for="scrubbedPromptOutput">Masked output</label></h2><span class="result-count" id="scrubFindingsCount"></span></div>
+        <p class="injection-banner" id="shieldInjectionAlert" role="alert" hidden></p>
+        <p class="list-count" id="scrubLatencyNote"></p>
         <ul class="findings-list" id="scrubFindingsList" aria-label="Detected categories"></ul>
         <textarea id="scrubbedPromptOutput" readonly class="input shield-editor masked-output" rows="5" spellcheck="false" aria-describedby="manualMaskHelp"></textarea>
         <div class="shield-mask-tools">
@@ -1029,11 +1055,13 @@
       <div class="card shield-card shield-result" id="pdfResultWrap" hidden>
         <div class="panel-toolbar"><h2><label for="pdfSanitizedOutput">Masked file text</label></h2><span class="result-count" id="pdfFindingsCount"></span></div>
         <p class="hint" id="pdfFileNameDisplay"></p>
+        <p class="list-count" id="pdfMetaNote"></p>
         <ul class="findings-list" id="pdfFindingsList" aria-label="Detected categories"></ul>
         <textarea id="pdfSanitizedOutput" readonly class="input shield-editor masked-output" rows="6" spellcheck="false"></textarea>
         <div class="shield-actions">
           <button type="button" class="btn btn-primary" id="copyCleanDocBtn">Copy text</button>
           <button type="button" class="btn btn-secondary" id="downloadCleanDocBtn">Save text</button>
+          <button type="button" class="btn btn-secondary" id="downloadCleanPdfBtn">Save clean PDF</button>
           <button type="button" class="btn btn-ghost" id="clearDocBtn">Clear</button>
         </div>
         <button type="button" class="btn btn-secondary" id="sendDocToChatBtn" hidden>Append with [REDACTED] masks</button>
@@ -1071,11 +1099,13 @@
 <script src="vault-crypto.js"></script>
 <script src="prompt-scrubber.js"></script>
 <script src="pdf-scrubber.js"></script>
+<script src="policy-engine.js"></script>
 <script src="vault.js"></script>
 <script src="privacy-firewall.js"></script>
 <script src="planner/connection.js"></script>
 <script src="popup.js"></script>
 <script src="scan-review.js"></script>
 <script src="shield-panel.js"></script>
+<script src="policy-panel.js"></script>
 </body>
 </html>

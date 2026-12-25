@@ -20,7 +20,12 @@
 
   function renderFindings(result, list, counter) {
     const counts = new Map();
-    for (const { label } of result.findings) counts.set(label, (counts.get(label) || 0) + 1);
+    for (const item of result.findings) {
+      const key = item.detector && item.checksumValid === true
+        ? `${item.label} (${item.detector})`
+        : item.label;
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
 
     list.replaceChildren();
     for (const [label, count] of counts) {
@@ -64,6 +69,10 @@
     $("scrubPromptBtn").disabled = !prompt.value.trim();
     $("clearPromptBtn").disabled = !prompt.value;
     $("scrubFindingsWrap").hidden = true;
+    const injAlert = $("shieldInjectionAlert");
+    if (injAlert) { injAlert.hidden = true; injAlert.textContent = ""; }
+    const latNote = $("scrubLatencyNote");
+    if (latNote) latNote.textContent = "";
     promptOutput.value = "";
     promptResult = null;
     promptSpans = [];
@@ -185,10 +194,25 @@
   $("scrubPromptBtn").addEventListener("click", () => {
     if (!prompt.value.trim()) return;
     try {
-      promptResult = PromptScrubber.scrub(prompt.value);
+      const customTerm = ($("shieldCustomTerm")?.value || "").trim();
+      promptResult = PromptScrubber.scrub(prompt.value, {}, {
+        customRules: customTerm ? [customTerm] : [],
+      });
       manualMasks = 0;
       undoMask = null;
       renderFindings(promptResult, $("scrubFindingsList"), $("scrubFindingsCount"));
+      const latencyNote = $("scrubLatencyNote");
+      if (latencyNote) {
+        latencyNote.textContent = typeof promptResult.elapsedMs === "number"
+          ? `Scanned locally in ${promptResult.elapsedMs.toFixed(2)} ms`
+          : "";
+      }
+      const injAlert = $("shieldInjectionAlert");
+      if (injAlert && typeof PromptScrubber.detectPromptInjection === "function") {
+        const inj = PromptScrubber.detectPromptInjection(prompt.value);
+        injAlert.hidden = !inj.detected;
+        injAlert.textContent = inj.detected ? inj.warning : "";
+      }
       renderPromptOutput();
       $("scrubFindingsWrap").hidden = false;
       showStatus("shieldTextStatus", "success", "Masking complete. Review the output below.");
@@ -208,6 +232,8 @@
     $("pdfResultWrap").hidden = true;
     $("pdfSanitizedOutput").value = "";
     $("pdfFileNameDisplay").textContent = "";
+    const metaNote = $("pdfMetaNote");
+    if (metaNote) metaNote.textContent = "";
     $("pdfDropZoneTitle").textContent = "Choose a file or drop it here";
     hideStatus("fileStatus");
     hideStatus("fileOutputStatus");
@@ -236,6 +262,15 @@
       documentTokens = report.tokenMap;
       $("pdfSanitizedOutput").value = report.sanitizedText;
       $("pdfFileNameDisplay").textContent = file.name;
+      const metaNote = $("pdfMetaNote");
+      if (metaNote) {
+        const parts = [];
+        if (typeof report.elapsedMs === "number") parts.push(`${report.elapsedMs.toFixed(2)} ms`);
+        if (report.stats?.pageCount > 1) parts.push(`${report.stats.pageCount} streams/pages`);
+        if (report.metadataFound?.length) parts.push(`Metadata stripped on PDF export: ${report.metadataFound.join(", ")}`);
+        if (report.warnings?.length) parts.push(`Warnings: ${report.warnings.length}`);
+        metaNote.textContent = parts.join(" · ");
+      }
       renderFindings(report, $("pdfFindingsList"), $("pdfFindingsCount"));
       setSource("file", "Masked document", report.tokenMap);
       $("pdfResultWrap").hidden = false;
@@ -269,12 +304,40 @@
   });
   $("copyCleanDocBtn").addEventListener("click", () => copyMaskedText($("pdfSanitizedOutput"), "fileOutputStatus"));
   $("downloadCleanDocBtn").addEventListener("click", () => downloadMaskedText($("pdfSanitizedOutput").value, "visionvault-masked-document.txt", "fileOutputStatus"));
+  $("downloadCleanPdfBtn").addEventListener("click", async () => {
+    const rawMasked = $("pdfSanitizedOutput").value;
+    if (!rawMasked) return;
+    const cleanText = withPermanentMasks(rawMasked, documentTokens);
+    try {
+      const built = PdfScrubber.buildSanitizedPdf(cleanText);
+      const url = URL.createObjectURL(new Blob([built.bytes], { type: "application/pdf" }));
+      try {
+        await chrome.downloads.download({ url, filename: "visionvault-clean-redacted.pdf" });
+        showStatus("fileOutputStatus", "success", `Clean metadata-free PDF export started (${built.pageCount} page${built.pageCount === 1 ? "" : "s"}).`);
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
+    } catch (err) {
+      showStatus("fileOutputStatus", "error", "Clean PDF export failed: " + (err.message || "unavailable."));
+    }
+  });
 
   async function activeChat() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.url) return null;
     const url = new URL(tab.url);
-    const providers = { "chatgpt.com": "ChatGPT", "chat.openai.com": "ChatGPT", "claude.ai": "Claude", "gemini.google.com": "Gemini" };
+    const providers = {
+      "chatgpt.com": "ChatGPT",
+      "chat.openai.com": "ChatGPT",
+      "claude.ai": "Claude",
+      "gemini.google.com": "Gemini",
+      "deepseek.com": "DeepSeek",
+      "chat.deepseek.com": "DeepSeek",
+      "perplexity.ai": "Perplexity",
+      "poe.com": "Poe",
+      "huggingface.co": "HuggingFace",
+      "copilot.microsoft.com": "Copilot",
+    };
     const provider = url.protocol === "https:" && Object.hasOwn(providers, url.hostname) && providers[url.hostname];
     return provider ? { id: tab.id, provider, url: tab.url } : null;
   }

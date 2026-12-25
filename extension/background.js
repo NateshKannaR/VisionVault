@@ -18,6 +18,7 @@ if (typeof importScripts === "function") importScripts(
   "./planner/connection.js",
   "./privacy-firewall.js",
   "./prompt-scrubber.js",
+  "./policy-engine.js",
   "./planner/task-parser.js",
   "./planner/task-checklist.js",
   "./planner/visual-grounding.js",
@@ -606,6 +607,33 @@ async function callServer(payload, serverUrl, serverToken) {
           throw new Error("Image blocked. A current mask, complete frames, face detection and OCR are required.");
       }
       const { redactionVerified, redactedImage, ...metadata } = verifiedBody;
+      const { enterprisePolicy: rawPolicy = null } = await chrome.storage.local.get("enterprisePolicy");
+      const activePolicy = rawPolicy && typeof PolicyEngine !== "undefined"
+        ? (PolicyEngine.validatePolicy(rawPolicy).valid ? PolicyEngine.validatePolicy(rawPolicy).policy : null)
+        : null;
+      if (activePolicy) {
+        if (activePolicy.localOnly) {
+          const parsedDest = new URL(connection.step);
+          const isLoopback = ["127.0.0.1", "localhost", "::1"].includes(parsedDest.hostname);
+          if (!isLoopback) {
+            throw new Error("Enterprise policy blocked remote planner (localOnly is enabled).");
+          }
+        }
+        bodyData.allowed_providers = activePolicy.allowedProviders;
+        if (activePolicy.customRules?.length) {
+          const customTerms = activePolicy.customRules
+            .filter(r => typeof r === "string")
+            .map(t => t.toLowerCase());
+          const inspectCustom = value => {
+            if (typeof value === "string" && customTerms.some(t => value.toLowerCase().includes(t))) {
+              throw new Error("Enterprise policy custom rule blocked planner metadata.");
+            } else if (value && typeof value === "object") {
+              for (const [k, c] of Object.entries(value)) { inspectCustom(k); inspectCustom(c); }
+            }
+          };
+          inspectCustom(metadata);
+        }
+      }
       const terms = ((await getSettings()).blockTerms || "").toLowerCase().split(/\r?\n/).map(t => t.trim()).filter(Boolean);
       const inspect = value => {
         if (typeof value === "string") {
@@ -1606,6 +1634,16 @@ async function phaseRun() {
         if (dest.username || dest.password || !(dest.protocol === "https:" ||
             (dest.protocol === "http:" && ["localhost","127.0.0.1"].includes(dest.hostname))))
           return finish({ error: "Unsafe navigation blocked." });
+        try {
+          const { enterprisePolicy: rawPolicy = null } = await chrome.storage.local.get("enterprisePolicy");
+          if (rawPolicy && typeof PolicyEngine !== "undefined") {
+            const checked = PolicyEngine.validatePolicy(rawPolicy);
+            if (checked.valid) {
+              const decision = PolicyEngine.evaluateNavigation(checked.policy, resp.value);
+              if (!decision.allowed) return finish({ error: "Enterprise policy blocked navigation: " + decision.reason });
+            }
+          }
+        } catch (_) {}
         notifyPopup({ type: "step", step: session.stepCount, status: "Navigating to " + dest.origin });
         await chrome.tabs.update(session.tabId, { url: resp.value });
         session.actionLog.push({ action: "navigate", value: resp.value, serverMs, ok: true });
